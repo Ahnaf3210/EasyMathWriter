@@ -1,0 +1,1091 @@
+// ============ State ============
+const STORAGE_KEY = 'mathwriter.doc.v1';
+const THEME_KEY = 'mathwriter.theme';
+const $ = (id) => document.getElementById(id);
+
+let counter = 0;
+let saveTimer = null;
+let dragged = null;
+
+// ---- Undo / redo history ----
+const docHistory = { stack: [], index: -1, limit: 100 };
+let historyTimer = null;
+let restoring = false;
+
+// Symbol palette: grouped by tab.
+// Each entry is [latex, label]
+const SYMBOLS = {
+  basics: [
+    ['\\frac{}{}', 'a/b'], ['\\sqrt{}', '√'], ['\\sqrt[3]{}', '∛'], ['\\sqrt[n]{}', 'ⁿ√'],
+    ['^{}', 'xⁿ'], ['_{}', 'xₙ'], ['\\cdot', '·'], ['\\times', '×'],
+    ['\\div', '÷'], ['\\pm', '±'], ['=', '='], ['\\neq', '≠'],
+    ['\\approx', '≈'], ['\\le', '≤'], ['\\ge', '≥'], ['\\infty', '∞'],
+    ['\\%', '%'], ['\\angle', '∠'], ['\\degree', '°']
+  ],
+  greek: [
+    ['\\alpha', 'α'], ['\\beta', 'β'], ['\\gamma', 'γ'], ['\\delta', 'δ'],
+    ['\\epsilon', 'ε'], ['\\zeta', 'ζ'], ['\\eta', 'η'], ['\\theta', 'θ'],
+    ['\\lambda', 'λ'], ['\\mu', 'μ'], ['\\nu', 'ν'], ['\\xi', 'ξ'],
+    ['\\pi', 'π'], ['\\rho', 'ρ'], ['\\sigma', 'σ'], ['\\tau', 'τ'],
+    ['\\phi', 'φ'], ['\\chi', 'χ'], ['\\psi', 'ψ'], ['\\omega', 'ω'],
+    ['\\Gamma', 'Γ'], ['\\Delta', 'Δ'], ['\\Theta', 'Θ'], ['\\Lambda', 'Λ'],
+    ['\\Pi', 'Π'], ['\\Sigma', 'Σ'], ['\\Phi', 'Φ'], ['\\Omega', 'Ω']
+  ],
+  calculus: [
+    ['\\int_{}^{}', '∫'], ['\\iint', '∬'], ['\\oint', '∮'],
+    ['\\sum_{}^{}', 'Σ'], ['\\prod_{}^{}', 'Π'],
+    ['\\lim_{x \\to }', 'lim'], ['\\frac{d}{dx}', 'd/dx'],
+    ['\\frac{\\partial}{\\partial x}', '∂/∂x'],
+    ['\\nabla', '∇'], ['\\Delta', 'Δ'], ['\\infty', '∞'],
+    ['\\to', '→'], ['\\partial', '∂'],
+    ['\\int_{a}^{b}', '∫ᵃᵇ'], ['\\lim_{n \\to \\infty}', 'lim∞']
+  ],
+  sets: [
+    ['\\in', '∈'], ['\\notin', '∉'], ['\\subset', '⊂'], ['\\subseteq', '⊆'],
+    ['\\supset', '⊃'], ['\\supseteq', '⊇'], ['\\cup', '∪'], ['\\cap', '∩'],
+    ['\\emptyset', '∅'], ['\\mathbb{R}', 'ℝ'], ['\\mathbb{N}', 'ℕ'],
+    ['\\mathbb{Z}', 'ℤ'], ['\\mathbb{Q}', 'ℚ'], ['\\mathbb{C}', 'ℂ'],
+    ['\\forall', '∀'], ['\\exists', '∃'], ['\\neg', '¬'], ['\\land', '∧'],
+    ['\\lor', '∨'], ['\\Rightarrow', '⇒'], ['\\Leftrightarrow', '⇔']
+  ],
+  matrices: [
+    ['\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}', '(2×2)'],
+    ['\\begin{pmatrix} a & b & c \\\\ d & e & f \\\\ g & h & i \\end{pmatrix}', '(3×3)'],
+    ['\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}', '[2×2]'],
+    ['\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}', '|2×2|'],
+    ['\\begin{pmatrix} \\end{pmatrix}', '( )'],
+    ['\\begin{bmatrix} \\end{bmatrix}', '[ ]'],
+    ['\\det', 'det'], ['\\vec{v}', 'v⃗'],
+    ['A^{T}', 'Aᵀ'], ['A^{-1}', 'A⁻¹']
+  ],
+  geometry: [
+    ['\\angle', '∠'], ['\\triangle', '△'], ['\\square', '□'],
+    ['\\overline{AB}', 'AB̄'], ['\\vec{AB}', 'AB⃗'],
+    ['\\perp', '⊥'], ['\\parallel', '∥'], ['\\cong', '≅'],
+    ['\\sim', '∼'], ['\\degree', '°'], ['\\pi', 'π'],
+    ['\\sin', 'sin'], ['\\cos', 'cos'], ['\\tan', 'tan'],
+    ['\\arcsin', 'sin⁻¹'], ['\\arccos', 'cos⁻¹'], ['\\arctan', 'tan⁻¹'],
+    ['\\theta', 'θ'], ['\\circ', '∘']
+  ]
+};
+
+const PALETTE_TABS = [
+  ['basics', 'Basic'], ['greek', 'Greek'], ['calculus', 'Calculus'],
+  ['sets', 'Sets'], ['matrices', 'Matrices'], ['geometry', 'Geometry']
+];
+
+const getLatex = (mf) => (typeof mf.getValue === 'function' ? mf.getValue('latex') : (mf.value || ''));
+
+// ============ Init ============
+window.addEventListener('DOMContentLoaded', () => {
+  initTheme();
+  if (!loadFromStorage()) addQuestion();
+
+  // header controls
+  $('numberingMode').addEventListener('change', () => { renumberAll(); scheduleSave(); });
+  $('btnAddQuestion').addEventListener('click', () => addQuestion());
+  $('btnAddMCQ').addEventListener('click', () => addMCQ());
+  $('btnExport').addEventListener('click', exportJSON);
+  $('btnImport').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', importJSON);
+  $('btnTheme').addEventListener('click', toggleTheme);
+  $('btnClear').addEventListener('click', clearAll);
+  $('btnPrint').addEventListener('click', () => { preparePrint(); window.print(); });
+  $('printMode').addEventListener('change', applyPrintMode);
+  $('btnUndo').addEventListener('click', undo);
+  $('btnRedo').addEventListener('click', redo);
+
+  ['docTitle', 'docSubtitle'].forEach(id => $(id).addEventListener('input', scheduleSave));
+
+  bindBlockEvents();
+  bindDragAndDrop();
+  bindPlotInteraction();
+  bindKeyboardShortcuts();
+
+  // Build the answer key whenever the page is about to print (also covers Ctrl+P)
+  applyPrintMode();
+  window.addEventListener('beforeprint', preparePrint);
+
+  renumberAll();
+  updateTotalMarks();
+  pushHistory(true);
+});
+
+// ============ Theme (dark mode) ============
+function initTheme() {
+  let dark = false;
+  try { dark = localStorage.getItem(THEME_KEY) === 'dark'; } catch (e) {}
+  setTheme(dark);
+}
+function setTheme(dark) {
+  document.body.classList.toggle('dark', dark);
+  $('btnTheme').textContent = dark ? '☀️' : '🌙';
+}
+function toggleTheme() {
+  const dark = !document.body.classList.contains('dark');
+  setTheme(dark);
+  try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
+}
+
+// ============ Print modes + Answer key ============
+function applyPrintMode() {
+  document.body.dataset.print = $('printMode').value;
+}
+
+const escHTML = (t) => String(t).replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function buildAnswerKey() {
+  const items = [];
+  document.querySelectorAll('#questions .block').forEach((b, i) => {
+    if (b.dataset.type !== 'mcq') return;
+    const letters = [...b.querySelectorAll('.correct-toggle')]
+      .map((t, j) => (t.classList.contains('on') ? 'ABCD'[j] : null))
+      .filter(Boolean);
+    const label = b.querySelector('.label').textContent || `${i + 1}.`;
+    items.push(`<div class="key-item">${escHTML(label)} <b>${letters.join(', ') || '—'}</b></div>`);
+  });
+  const title = $('docTitle').value.trim();
+  $('answerKey').innerHTML =
+    `<h2>Answer Key${title ? ' — ' + escHTML(title) : ''}</h2>` +
+    (items.length
+      ? `<div class="key-grid">${items.join('')}</div>`
+      : '<p style="text-align:center">No MCQ answers have been marked yet.</p>');
+}
+
+// Copies every editable <input>/<textarea> value into a plain-text mirror,
+// so long text never gets clipped and placeholders never reach the PDF.
+function preparePrint() {
+  applyPrintMode();
+  const title = $('docTitle').value.trim();
+  const sub = $('docSubtitle').value.trim();
+  $('titlePrint').textContent = title;
+  $('subtitlePrint').textContent = sub;
+  document.querySelector('.doc-header').classList.toggle('print-empty', !title && !sub);
+
+  document.querySelectorAll('#questions .block').forEach((b) => {
+    syncTextPrint(b);
+    syncMarksPrint(b);
+    const wrap = b.querySelector('.mcq-options');
+    if (wrap) {
+      let long = false;
+      wrap.querySelectorAll('.mcq-option').forEach((o) => {
+        const t = o.querySelector('input[data-opt]').value;
+        o.querySelector('.opt-print').textContent = t;
+        if (t.length > 26) long = true;
+      });
+      wrap.dataset.long = long ? '1' : '';
+    }
+    b.querySelector('.caption-print').textContent = b.querySelector('input.caption').value;
+    b.querySelector('.plot-caption-print').textContent = b.querySelector('.plot-caption').value;
+  });
+  buildAnswerKey();
+}
+
+// ============ Block creation ============
+function addQuestion(data = null, afterEl = null) { return createBlock('q', data, afterEl); }
+function addMCQ(data = null, afterEl = null) { return createBlock('mcq', data, afterEl); }
+
+function paletteHTML() {
+  const tabs = PALETTE_TABS
+    .map(([key, label], i) =>
+      `<button type="button" data-tab="${key}"${i === 0 ? ' class="active"' : ''}>${label}</button>`)
+    .join('');
+  const panels = PALETTE_TABS
+    .map(([key], i) => {
+      const buttons = SYMBOLS[key]
+        .map(([latex, label]) =>
+          `<button type="button" data-latex="${latex.replace(/"/g, '&quot;')}">${label}</button>`)
+        .join('');
+      return `<div class="palette-panel${i === 0 ? ' active' : ''}" data-panel="${key}">${buttons}</div>`;
+    })
+    .join('');
+  return `<div class="palette no-print">
+      <div class="palette-tabs">${tabs}</div>
+      ${panels}
+    </div>`;
+}
+
+function createBlock(type, data = null, afterEl = null) {
+  counter++;
+  const isMCQ = type === 'mcq';
+  const block = document.createElement('div');
+  block.className = 'block';
+  block.id = 'q' + counter;
+  block.dataset.type = type;
+  block.draggable = false; // only turned on while the drag handle is held
+
+  const optionsHTML = isMCQ
+    ? `<div class="mcq-options">` +
+      ['A', 'B', 'C', 'D'].map((L, i) => `
+        <label class="mcq-option">
+          <span class="letter">${L}.</span>
+          <input type="text" data-opt="${i}" placeholder="Option ${L}" />
+          <span class="opt-print"></span>
+          <span class="correct-toggle" data-correct="${i}" title="Mark as correct">★</span>
+        </label>`).join('') +
+      `</div>`
+    : '';
+
+  block.innerHTML = `
+    <div class="block-header">
+      <span class="drag-handle" title="Drag to reorder">⠿</span>
+      <span class="label"></span>
+      <label class="marks-wrap">Marks
+        <input type="number" class="marks" min="0" step="0.5" placeholder="0" />
+      </label>
+      <span class="marks-print"></span>
+      <button type="button" data-action="up" title="Move up">↑</button>
+      <button type="button" data-action="down" title="Move down">↓</button>
+      <button type="button" data-action="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button>
+      <button type="button" data-action="delete" class="danger">Delete</button>
+    </div>
+
+    <textarea placeholder="${isMCQ ? 'Question text...' : 'Question text (optional)...'}"></textarea>
+    <div class="text-print"></div>
+
+    ${paletteHTML()}
+
+    <math-field></math-field>
+    ${isMCQ ? '' : '<div class="hint no-print">Type LaTeX or use the palette above.</div>'}
+    ${optionsHTML}
+
+    <div class="image-area no-print">
+      <div class="image-uploader">
+        <label class="upload-btn">
+          🖼️ Add image
+          <input type="file" accept="image/*" data-image-input />
+        </label>
+        <button type="button" class="upload-btn" data-plot-action="add" title="Plot a function or draw vectors / geometry">📈 Add / edit graph</button>
+      </div>
+    </div>
+    <figure class="image-figure">
+      <img alt="Diagram" />
+      <input type="text" class="caption no-print" placeholder="Add a caption (optional)" />
+      <figcaption class="caption-print"></figcaption>
+      <button type="button" class="remove-image no-print">Remove</button>
+    </figure>
+
+    ${plotEditorHTML()}
+
+    <div class="preview"></div>
+  `;
+
+  const container = $('questions');
+  if (afterEl && afterEl.parentNode === container) afterEl.after(block);
+  else container.appendChild(block);
+
+  const mf = block.querySelector('math-field');
+  const textarea = block.querySelector('textarea');
+  const preview = block.querySelector('.preview');
+
+  // Fill from data
+  if (data) {
+    textarea.value = data.text || '';
+    mf.value = data.latex || '';
+    if (data.marks) block.querySelector('.marks').value = data.marks;
+    if (isMCQ) {
+      const opts = block.querySelectorAll('input[data-opt]');
+      (data.options || []).forEach((v, i) => { if (opts[i]) opts[i].value = v; });
+      const toggles = block.querySelectorAll('.correct-toggle');
+      (data.correct || []).forEach(i => {
+        if (toggles[i]) {
+          toggles[i].classList.add('on');
+          toggles[i].closest('.mcq-option').classList.add('is-correct');
+        }
+      });
+    }
+    if (data.image) setBlockImage(block, data.image.src, data.image.caption);
+    if (data.plot) setBlockPlot(block, data.plot);
+  }
+  syncTextPrint(block);
+  syncMarksPrint(block);
+
+  const update = () => {
+    const latex = getLatex(mf);
+    preview.classList.toggle('empty', !latex);
+    preview.innerHTML = latex
+      ? (window.katex ? katex.renderToString(latex, { displayMode: true, throwOnError: false }) : latex)
+      : (isMCQ ? '' : '<span class="placeholder">— preview —</span>');
+  };
+  mf.addEventListener('input', () => { update(); scheduleSave(); });
+  update();
+
+  renumberAll();
+  updateTotalMarks();
+  scheduleSave();
+  return block;
+}
+
+function syncTextPrint(block) {
+  block.querySelector('.text-print').textContent = block.querySelector('textarea').value;
+}
+
+function syncMarksPrint(block) {
+  const v = parseFloat(block.querySelector('.marks').value);
+  block.querySelector('.marks-print').textContent =
+    v > 0 ? `[${v} ${v === 1 ? 'mark' : 'marks'}]` : '';
+}
+
+// ============ Images ============
+function setBlockImage(block, src, caption) {
+  const fig = block.querySelector('.image-figure');
+  fig.querySelector('img').src = src;
+  fig.querySelector('input.caption').value = caption || '';
+  fig.querySelector('.caption-print').textContent = caption || '';
+  fig.classList.add('has-image');
+  block.dataset.imageSrc = src;
+}
+
+function clearBlockImage(block) {
+  const fig = block.querySelector('.image-figure');
+  fig.querySelector('img').removeAttribute('src');
+  fig.querySelector('input.caption').value = '';
+  fig.querySelector('.caption-print').textContent = '';
+  fig.classList.remove('has-image');
+  delete block.dataset.imageSrc;
+}
+
+// Downscale big photos (max 1400px wide) so the PDF and saved document stay small.
+function shrinkImage(dataUrl, type, done) {
+  if (!/^image\/(png|jpe?g|webp)$/.test(type)) return done(dataUrl);
+  const img = new Image();
+  img.onload = () => {
+    const MAX = 1400;
+    if (img.width <= MAX) return done(dataUrl);
+    const c = document.createElement('canvas');
+    c.width = MAX;
+    c.height = Math.round(img.height * MAX / img.width);
+    const ctx = c.getContext('2d');
+    if (type !== 'image/png') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    done(type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9));
+  };
+  img.onerror = () => done(dataUrl);
+  img.src = dataUrl;
+}
+
+// ============ Graph / function plotter ============
+function plotEditorHTML() {
+  const insertBtns = PLOT_TEMPLATES
+    .map(([label, line]) =>
+      `<button type="button" data-plot-insert="${line.replace(/"/g, '&quot;')}">${label}</button>`)
+    .join('');
+
+  return `
+    <div class="plot-editor no-print">
+      <div class="plot-head">
+        <strong>📈 Graph / diagram</strong>
+        <span>
+          <button type="button" data-plot-action="zoom-in" title="Zoom in (or pinch the graph)">🔍+</button>
+          <button type="button" data-plot-action="zoom-out" title="Zoom out (or pinch the graph)">🔍−</button>
+          <button type="button" data-plot-action="zoom-reset" title="Reset view (drag the graph to move it)">Reset</button>
+          <button type="button" data-plot-action="toggle" data-plot-toggle>Hide editor</button>
+          <button type="button" data-plot-action="remove" class="danger">Remove graph</button>
+        </span>
+      </div>
+
+      <div class="plot-ranges">
+        <label>x
+          <input type="number" step="any" data-plot="xmin" /> to
+          <input type="number" step="any" data-plot="xmax" />
+        </label>
+        <label>y
+          <input type="number" step="any" data-plot="ymin" /> to
+          <input type="number" step="any" data-plot="ymax" />
+        </label>
+        <label><input type="checkbox" data-plot="grid" /> Grid</label>
+        <label><input type="checkbox" data-plot="equal" /> 1:1 scale</label>
+        <label>Size
+          <select data-plot="size">
+            <option value="320">Small</option>
+            <option value="480">Medium</option>
+            <option value="640">Large</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="plot-insert">Add: ${insertBtns}</div>
+
+      <textarea class="plot-src" data-plot="src" rows="5" spellcheck="false"
+        placeholder="One item per line, e.g.  y = sin(x)"></textarea>
+      <div class="plot-errors"></div>
+
+      <details class="plot-help">
+        <summary>Syntax help</summary>
+<pre>y = sin(x)               function (x^2, 2x+1, sqrt(x), abs(x), ln(x), pi, e ...)
+x = 2                    vertical line
+point (1, 2) A           labelled point
+vec (0,0) (3,2) v        vector (one point = drawn from the origin)
+line (0,0) (3,4)         segment (3+ points = polyline)
+poly (0,0) (4,0) (0,3)   polygon / triangle
+circle (0,0) 3           circle with radius 3
+shade x^2/4, 0, 3        shade the area under a curve from 0 to 3
+text (1,1) your words    text label
+# comment                ignored
+
+Options after a "|":  red   #2563eb   dashed   labels (names polygon corners A, B, C)
+Example:  y = cos(x) | red dashed</pre>
+      </details>
+    </div>
+
+    <figure class="plot-figure">
+      <div class="plot-svg"></div>
+      <input type="text" class="plot-caption no-print" placeholder="Add a caption (optional)" />
+      <figcaption class="plot-caption-print"></figcaption>
+    </figure>
+  `;
+}
+
+function plotCtl(block, key) {
+  return block.querySelector(`.plot-editor [data-plot="${key}"]`);
+}
+
+function fillPlotEditor(block, cfg) {
+  ['xmin', 'xmax', 'ymin', 'ymax'].forEach(k => { plotCtl(block, k).value = cfg[k]; });
+  plotCtl(block, 'grid').checked = !!cfg.grid;
+  plotCtl(block, 'equal').checked = !!cfg.equal;
+  const size = parseInt(cfg.size, 10) || 480;
+  plotCtl(block, 'size').value = String(
+    [320, 480, 640].reduce((a, b) => (Math.abs(b - size) < Math.abs(a - size) ? b : a))
+  );
+  plotCtl(block, 'src').value = cfg.src || '';
+  block.querySelector('.plot-caption').value = cfg.caption || '';
+  block.querySelector('.plot-caption-print').textContent = cfg.caption || '';
+}
+
+function readPlotConfig(block) {
+  const num = (k) => {
+    const n = parseFloat(plotCtl(block, k).value);
+    return Number.isFinite(n) ? n : '';
+  };
+  return {
+    xmin: num('xmin'), xmax: num('xmax'), ymin: num('ymin'), ymax: num('ymax'),
+    grid: plotCtl(block, 'grid').checked,
+    equal: plotCtl(block, 'equal').checked,
+    size: parseInt(plotCtl(block, 'size').value, 10) || 480,
+    src: plotCtl(block, 'src').value,
+    caption: block.querySelector('.plot-caption').value,
+    collapsed: block.classList.contains('plot-collapsed')
+  };
+}
+
+function refreshPlot(block) {
+  const res = renderPlot(readPlotConfig(block));
+  if (res.svg) {
+    const wrap = block.querySelector('.plot-svg');
+    wrap.innerHTML = res.svg;
+    wrap._view = res.view;
+  }
+  block.querySelector('.plot-errors').textContent = res.errors.join('\n');
+}
+
+function updatePlotToggle(block) {
+  const btn = block.querySelector('[data-plot-toggle]');
+  if (btn) btn.textContent = block.classList.contains('plot-collapsed') ? 'Show editor' : 'Hide editor';
+}
+
+function setBlockPlot(block, cfg) {
+  const c = Object.assign({}, DEFAULT_PLOT, cfg);
+  fillPlotEditor(block, c);
+  block.classList.add('has-plot');
+  block.classList.toggle('plot-collapsed', !!c.collapsed);
+  updatePlotToggle(block);
+  refreshPlot(block);
+}
+
+function clearBlockPlot(block) {
+  block.classList.remove('has-plot', 'plot-collapsed');
+  block.querySelector('.plot-svg').innerHTML = '';
+  block.querySelector('.plot-errors').textContent = '';
+  fillPlotEditor(block, DEFAULT_PLOT);
+  updatePlotToggle(block);
+}
+
+// Current visible range (what is actually drawn, incl. the 1:1 adjustment)
+function getPlotView(block) {
+  const wrap = block.querySelector('.plot-svg');
+  if (wrap && wrap._view) return { ...wrap._view };
+  const val = (k, d) => { const n = parseFloat(plotCtl(block, k).value); return Number.isFinite(n) ? n : d; };
+  const v = {
+    xmin: val('xmin', DEFAULT_PLOT.xmin), xmax: val('xmax', DEFAULT_PLOT.xmax),
+    ymin: val('ymin', DEFAULT_PLOT.ymin), ymax: val('ymax', DEFAULT_PLOT.ymax)
+  };
+  if (v.xmin >= v.xmax || v.ymin >= v.ymax) return {
+    xmin: DEFAULT_PLOT.xmin, xmax: DEFAULT_PLOT.xmax, ymin: DEFAULT_PLOT.ymin, ymax: DEFAULT_PLOT.ymax
+  };
+  return v;
+}
+
+function setPlotView(block, v) {
+  const r = (n) => parseFloat(n.toPrecision(7));
+  plotCtl(block, 'xmin').value = r(v.xmin);
+  plotCtl(block, 'xmax').value = r(v.xmax);
+  plotCtl(block, 'ymin').value = r(v.ymin);
+  plotCtl(block, 'ymax').value = r(v.ymax);
+  refreshPlot(block);
+}
+
+// factor < 1 zooms in, > 1 zooms out. The point (centerX, centerY) stays put on screen.
+function zoomPlot(block, factor, centerX = null, centerY = null) {
+  const v = getPlotView(block);
+  const cx = centerX !== null ? centerX : (v.xmin + v.xmax) / 2;
+  const cy = centerY !== null ? centerY : (v.ymin + v.ymax) / 2;
+  const nx = (v.xmax - v.xmin) * factor, ny = (v.ymax - v.ymin) * factor;
+  if (nx < 1e-6 || ny < 1e-6 || nx > 1e6 || ny > 1e6) return;
+  const fx = (cx - v.xmin) / (v.xmax - v.xmin), fy = (v.ymax - cy) / (v.ymax - v.ymin);
+  setPlotView(block, {
+    xmin: cx - fx * nx, xmax: cx - fx * nx + nx,
+    ymax: cy + fy * ny, ymin: cy + fy * ny - ny
+  });
+  scheduleSave();
+}
+
+function resetPlotZoom(block) {
+  plotCtl(block, 'xmin').value = DEFAULT_PLOT.xmin;
+  plotCtl(block, 'xmax').value = DEFAULT_PLOT.xmax;
+  plotCtl(block, 'ymin').value = DEFAULT_PLOT.ymin;
+  plotCtl(block, 'ymax').value = DEFAULT_PLOT.ymax;
+  refreshPlot(block);
+  scheduleSave();
+}
+
+function handlePlotAction(block, action) {
+  if (action === 'add') {
+    if (!block.classList.contains('has-plot')) setBlockPlot(block, DEFAULT_PLOT);
+    else { block.classList.remove('plot-collapsed'); updatePlotToggle(block); }
+    plotCtl(block, 'src').focus();
+  } else if (action === 'toggle') {
+    block.classList.toggle('plot-collapsed');
+    updatePlotToggle(block);
+  } else if (action === 'remove') {
+    clearBlockPlot(block);
+  } else if (action === 'zoom-in') {
+    zoomPlot(block, 0.75);
+  } else if (action === 'zoom-out') {
+    zoomPlot(block, 1.3333);
+  } else if (action === 'zoom-reset') {
+    resetPlotZoom(block);
+  }
+  scheduleSave();
+}
+
+function insertPlotLine(block, line) {
+  const ta = plotCtl(block, 'src');
+  const current = ta.value.replace(/\s+$/, '');
+  ta.value = (current ? current + '\n' : '') + line;
+  refreshPlot(block);
+  scheduleSave();
+}
+
+// ============ Delegated events (buttons, inputs inside blocks) ============
+function bindBlockEvents() {
+  const container = $('questions');
+
+  container.addEventListener('click', (e) => {
+    const block = e.target.closest('.block');
+    if (!block) return;
+
+    // palette tab switch
+    const tabBtn = e.target.closest('[data-tab]');
+    if (tabBtn) {
+      e.preventDefault();
+      const palette = tabBtn.closest('.palette');
+      palette.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b === tabBtn));
+      palette.querySelectorAll('[data-panel]').forEach(p =>
+        p.classList.toggle('active', p.dataset.panel === tabBtn.dataset.tab));
+      return;
+    }
+
+    // symbol button
+    const symBtn = e.target.closest('[data-latex]');
+    if (symBtn) {
+      const mf = block.querySelector('math-field');
+      mf.focus();
+      mf.insert(symBtn.dataset.latex);
+      mf.dispatchEvent(new Event('input'));
+      return;
+    }
+
+    // correct-answer star
+    const star = e.target.closest('.correct-toggle');
+    if (star) {
+      e.preventDefault();
+      star.classList.toggle('on');
+      star.closest('.mcq-option').classList.toggle('is-correct', star.classList.contains('on'));
+      scheduleSave();
+      return;
+    }
+
+    // graph / plotter actions
+    const plotBtn = e.target.closest('[data-plot-action]');
+    if (plotBtn) {
+      e.preventDefault();
+      handlePlotAction(block, plotBtn.dataset.plotAction);
+      return;
+    }
+    const plotIns = e.target.closest('[data-plot-insert]');
+    if (plotIns) {
+      insertPlotLine(block, plotIns.dataset.plotInsert);
+      return;
+    }
+
+    // remove image
+    const rmImg = e.target.closest('.remove-image');
+    if (rmImg) {
+      clearBlockImage(block);
+      scheduleSave();
+      return;
+    }
+
+    // block action buttons
+    const actionBtn = e.target.closest('[data-action]');
+    if (actionBtn) {
+      const action = actionBtn.dataset.action;
+      if (action === 'up' && block.previousElementSibling) {
+        block.parentNode.insertBefore(block, block.previousElementSibling);
+        renumberAll();
+        scheduleSave();
+      } else if (action === 'down' && block.nextElementSibling) {
+        block.parentNode.insertBefore(block.nextElementSibling, block);
+        renumberAll();
+        scheduleSave();
+      } else if (action === 'duplicate') {
+        const data = serializeBlock(block);
+        createBlock(block.dataset.type, data, block);
+      } else if (action === 'delete') {
+        block.remove();
+        renumberAll();
+        updateTotalMarks();
+        scheduleSave();
+      }
+    }
+  });
+
+  container.addEventListener('input', (e) => {
+    const block = e.target.closest('.block');
+    if (!block) return;
+
+    if (e.target.classList.contains('plot-caption')) {
+      block.querySelector('.plot-caption-print').textContent = e.target.value;
+      scheduleSave();
+      return;
+    }
+    if (e.target.closest('.plot-editor')) {
+      refreshPlot(block);
+      scheduleSave();
+      return;
+    }
+
+    if (e.target.tagName === 'TEXTAREA') {
+      syncTextPrint(block);
+      scheduleSave();
+    } else if (e.target.classList.contains('marks')) {
+      syncMarksPrint(block);
+      updateTotalMarks();
+      scheduleSave();
+    } else if (e.target.classList.contains('caption')) {
+      block.querySelector('.caption-print').textContent = e.target.value;
+      scheduleSave();
+    } else if (e.target.matches('input[data-opt]')) {
+      scheduleSave();
+    }
+  });
+
+  container.addEventListener('change', (e) => {
+    const block = e.target.closest('.block');
+    if (!block) return;
+
+    if (e.target.matches('[data-image-input]') && e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        shrinkImage(evt.target.result, file.type, (src) => {
+          setBlockImage(block, src, '');
+          scheduleSave();
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+  });
+}
+
+
+// ============ Graph interaction: drag to pan, two-finger pinch to zoom ============
+// Uses Pointer Events, so one code path covers mouse, touch and pen.
+function bindPlotInteraction() {
+  const container = $('questions');
+  const pointers = new Map();   // pointerId -> {x, y}
+  let g = null;                 // active gesture
+  let raf = 0, moved = false;
+
+  const centroid = () => {
+    const ps = [...pointers.values()];
+    return {
+      x: ps.reduce((s, p) => s + p.x, 0) / ps.length,
+      y: ps.reduce((s, p) => s + p.y, 0) / ps.length,
+      d: ps.length > 1 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0
+    };
+  };
+
+  // (Re)start measuring from the current state: called when a finger is added or lifted
+  const rebase = () => {
+    const svg = g.wrap.querySelector('svg');
+    if (!svg) { g = null; return; }
+    const c = centroid();
+    g.rect = svg.getBoundingClientRect();
+    g.view = getPlotView(g.block);
+    g.start = c;
+  };
+
+  const apply = () => {
+    raf = 0;
+    if (!g) return;
+    const { rect, view: v, start } = g;
+    if (!rect.width || !rect.height) return;
+    const c = centroid();
+
+    let s = 1;
+    if (pointers.size > 1 && start.d > 0 && c.d > 0) s = start.d / c.d;
+
+    const spanX = (v.xmax - v.xmin) * s, spanY = (v.ymax - v.ymin) * s;
+    if (spanX < 1e-6 || spanY < 1e-6 || spanX > 1e6 || spanY > 1e6) return;
+
+    // graph point that was under the gesture's start position...
+    const f0x = (start.x - rect.left) / rect.width, f0y = (start.y - rect.top) / rect.height;
+    const px = v.xmin + f0x * (v.xmax - v.xmin);
+    const py = v.ymax - f0y * (v.ymax - v.ymin);
+    // ...must now sit under the current position
+    const fx = (c.x - rect.left) / rect.width, fy = (c.y - rect.top) / rect.height;
+    const xmin = px - fx * spanX, ymax = py + fy * spanY;
+    setPlotView(g.block, { xmin, xmax: xmin + spanX, ymax, ymin: ymax - spanY });
+    moved = true;
+  };
+
+  container.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const wrap = e.target.closest && e.target.closest('.plot-svg');
+    if (!wrap || !e.target.closest('svg')) return;
+    if (g && g.wrap !== wrap) return;
+    if (pointers.size >= 2) return;
+
+    e.preventDefault();
+    try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!g) {
+      g = { wrap, block: wrap.closest('.block') };
+      wrap.classList.add('dragging');
+      moved = false;
+    }
+    rebase();
+  });
+
+  container.addEventListener('pointermove', (e) => {
+    if (!g || !pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+
+  const release = (e) => {
+    if (!g || !pointers.has(e.pointerId)) return;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; apply(); }
+    pointers.delete(e.pointerId);
+    if (pointers.size) { rebase(); return; }   // one finger left: keep panning with it
+    g.wrap.classList.remove('dragging');
+    g = null;
+    if (moved) scheduleSave();
+  };
+  container.addEventListener('pointerup', release);
+  container.addEventListener('pointercancel', release);
+
+  // stop the browser's native image/SVG drag ghost from starting
+  container.addEventListener('dragstart', (e) => {
+    if (e.target.closest && e.target.closest('.plot-svg')) e.preventDefault();
+  });
+}
+
+// ============ Drag and Drop ============
+function bindDragAndDrop() {
+  const container = $('questions');
+
+  // Make a block draggable only while its handle is pressed. (Keeping it always
+  // draggable breaks text selection in inputs on Firefox, and the old check for
+  // the handle in dragstart never matched, so reordering never worked.)
+  const armDrag = (e) => {
+    const handle = e.target.closest && e.target.closest('.drag-handle');
+    const block = handle && handle.closest('.block');
+    if (block) block.draggable = true;
+  };
+  const disarmDrag = () => {
+    container.querySelectorAll('.block[draggable="true"]').forEach(b => { b.draggable = false; });
+  };
+  container.addEventListener('mousedown', armDrag);
+  window.addEventListener('mouseup', disarmDrag);
+
+  container.addEventListener('dragstart', (e) => {
+    const block = e.target;
+    if (!block || !block.classList || !block.classList.contains('block')) {
+      e.preventDefault();
+      return;
+    }
+    dragged = block;
+    block.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', block.id); } catch (err) {} // Firefox needs data
+  });
+
+  container.addEventListener('dragend', (e) => {
+    const block = e.target.closest('.block');
+    if (block) block.classList.remove('dragging');
+    dragged = null;
+    disarmDrag();
+    renumberAll();
+    scheduleSave();
+  });
+
+  container.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const targetBlock = e.target.closest('.block');
+    if (targetBlock && targetBlock !== dragged && dragged) {
+      const rect = targetBlock.getBoundingClientRect();
+      const next = (e.clientY - rect.top) / (rect.bottom - rect.top) > 0.5;
+      container.insertBefore(dragged, next ? targetBlock.nextSibling : targetBlock);
+    }
+  });
+}
+
+// ============ Numbering & Total Marks ============
+function renumberAll() {
+  const blocks = document.querySelectorAll('#questions .block');
+  const mode = $('numberingMode').value;
+  document.body.dataset.numbering = mode;
+
+  blocks.forEach((block, index) => {
+    const labelEl = block.querySelector('.label');
+    if (mode === 'none') {
+      labelEl.textContent = '';
+      return;
+    }
+    let numStr = (index + 1).toString();
+    if (mode === 'roman') numStr = toRoman(index + 1) + '.';
+    else if (mode === 'alpha') numStr = toAlpha(index + 1) + ')';
+    else numStr = (index + 1) + '.';
+    labelEl.textContent = numStr;
+  });
+}
+
+function toRoman(num) {
+  const lookup = { m: 1000, cm: 900, d: 500, cd: 400, c: 100, xc: 90, l: 50, xl: 40, x: 10, ix: 9, v: 5, iv: 4, i: 1 };
+  let roman = '';
+  for (let i in lookup) {
+    while (num >= lookup[i]) { roman += i; num -= lookup[i]; }
+  }
+  return roman;
+}
+
+function toAlpha(num) {
+  let alpha = '';
+  while (num > 0) {
+    let rem = (num - 1) % 26;
+    alpha = String.fromCharCode(97 + rem) + alpha;
+    num = Math.floor((num - 1) / 26);
+  }
+  return alpha;
+}
+
+function updateTotalMarks() {
+  let total = 0;
+  document.querySelectorAll('#questions .marks').forEach(input => {
+    const val = parseFloat(input.value);
+    if (!isNaN(val)) total += val;
+  });
+  $('totalMarks').textContent = total;
+  $('totalMarksRow').hidden = total === 0;
+}
+
+// ============ Serialization & Persistence ============
+function serializeBlock(block) {
+  const isMCQ = block.dataset.type === 'mcq';
+  const data = {
+    type: block.dataset.type,
+    text: block.querySelector('textarea').value,
+    latex: getLatex(block.querySelector('math-field')),
+    marks: block.querySelector('.marks').value
+  };
+
+  if (isMCQ) {
+    data.options = [...block.querySelectorAll('input[data-opt]')].map(input => input.value);
+    data.correct = [...block.querySelectorAll('.correct-toggle')]
+      .map((t, idx) => (t.classList.contains('on') ? idx : null))
+      .filter(v => v !== null);
+  }
+
+  if (block.dataset.imageSrc) {
+    data.image = {
+      src: block.dataset.imageSrc,
+      caption: block.querySelector('input.caption').value
+    };
+  }
+  if (block.classList.contains('has-plot')) data.plot = readPlotConfig(block);
+  return data;
+}
+
+function serializeDocument() {
+  return {
+    version: 1,
+    title: $('docTitle').value,
+    subtitle: $('docSubtitle').value,
+    numberingMode: $('numberingMode').value,
+    blocks: [...document.querySelectorAll('#questions .block')].map(serializeBlock)
+  };
+}
+
+function loadDocument(data) {
+  restoring = true;
+  $('questions').innerHTML = '';
+  $('docTitle').value = data.title || '';
+  $('docSubtitle').value = data.subtitle || '';
+  if (data.numberingMode) $('numberingMode').value = data.numberingMode;
+
+  if (Array.isArray(data.blocks)) {
+    data.blocks.forEach(b => createBlock(b.type || 'q', b));
+  }
+  renumberAll();
+  updateTotalMarks();
+  restoring = false;
+}
+
+function scheduleSave() {
+  const badge = $('savedBadge');
+  if (badge) badge.classList.remove('show');
+
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveToStorage();
+    if (badge) badge.classList.add('show');
+  }, 400);
+
+  if (!restoring) {
+    clearTimeout(historyTimer);
+    historyTimer = setTimeout(() => pushHistory(), 500);
+  }
+}
+
+function saveToStorage() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeDocument()));
+  } catch (e) {
+    console.error('Storage quota exceeded or error saving:', e);
+  }
+}
+
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    loadDocument(data);
+    return true;
+  } catch (e) {
+    console.error('Error loading state:', e);
+    return false;
+  }
+}
+
+function clearAll() {
+  if (confirm('Are you sure you want to clear the entire document?')) {
+    $('questions').innerHTML = '';
+    $('docTitle').value = '';
+    $('docSubtitle').value = '';
+    updateTotalMarks();
+    scheduleSave();
+  }
+}
+
+// ============ Import / Export ============
+function exportJSON() {
+  const data = JSON.stringify(serializeDocument(), null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = ($('docTitle').value.trim() || 'math_document') + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJSON(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try {
+      const data = JSON.parse(evt.target.result);
+      loadDocument(data);
+      pushHistory(true);
+      scheduleSave();
+    } catch (err) {
+      alert('Invalid JSON file format.');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+// ============ History (Undo / Redo) ============
+function pushHistory(force = false) {
+  if (restoring) return;
+  const snap = JSON.stringify(serializeDocument());
+  if (!force && docHistory.stack[docHistory.index] === snap) return;
+
+  docHistory.stack = docHistory.stack.slice(0, docHistory.index + 1);
+  docHistory.stack.push(snap);
+  if (docHistory.stack.length > docHistory.limit) docHistory.stack.shift();
+  else docHistory.index++;
+  updateUndoRedoButtons();
+}
+
+function undo() {
+  if (docHistory.index > 0) {
+    docHistory.index--;
+    loadDocument(JSON.parse(docHistory.stack[docHistory.index]));
+    updateUndoRedoButtons();
+    scheduleSave();
+  }
+}
+
+function redo() {
+  if (docHistory.index < docHistory.stack.length - 1) {
+    docHistory.index++;
+    loadDocument(JSON.parse(docHistory.stack[docHistory.index]));
+    updateUndoRedoButtons();
+    scheduleSave();
+  }
+}
+
+function updateUndoRedoButtons() {
+  $('btnUndo').disabled = docHistory.index <= 0;
+  $('btnRedo').disabled = docHistory.index >= docHistory.stack.length - 1;
+}
+
+// ============ Keyboard Shortcuts ============
+function bindKeyboardShortcuts() {
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (e.shiftKey) redo();
+      else undo();
+      e.preventDefault();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      redo();
+      e.preventDefault();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+      const activeBlock = document.activeElement.closest('.block');
+      if (activeBlock) {
+        e.preventDefault();
+        const data = serializeBlock(activeBlock);
+        createBlock(activeBlock.dataset.type, data, activeBlock);
+      }
+    }
+  });
+}

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="description" content="Math Writer: write math questions and MCQs with LaTeX, add graphs and images, and export a clean PDF." />
+<meta name="theme-color" content="#2563eb" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%93%90%3C/text%3E%3C/svg%3E" />
+<title>Math Writer by Ahnaf Hossain</title>
+
+<script defer src="https://cdn.jsdelivr.net/npm/mathlive@0.98.6"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header>
+  <h1>📐 Math Writer <span class="byline">by Ahnaf Hossain</span></h1>
+
+  <div class="toolbar">
+  <select id="numberingMode" title="Numbering style">
+    <option value="numeric">1. 2. 3.</option>
+    <option value="roman">i. ii. iii.</option>
+    <option value="alpha">a) b) c)</option>
+    <option value="none">No numbers</option>
+  </select>
+
+  <button id="btnAddQuestion">+ Question</button>
+  <button id="btnAddMCQ">+ MCQ</button>
+
+  <button id="btnUndo" title="Undo (Ctrl+Z)">↶</button>
+  <button id="btnRedo" title="Redo (Ctrl+Y)">↷</button>
+
+  <button id="btnExport" title="Download this document as a .json file">⬇️ Export</button>
+  <button id="btnImport" title="Load a document from a .json file">⬆️ Import</button>
+  <input type="file" id="importFile" accept=".json,application/json" hidden />
+
+  <button id="btnTheme" title="Toggle dark mode">🌙</button>
+  <button id="btnClear" class="danger">Clear</button>
+
+  <select id="printMode" title="What to print">
+    <option value="paper">Print: Question paper</option>
+    <option value="answers">Print: With answers marked</option>
+    <option value="key">Print: Answer key only</option>
+  </select>
+  <button id="btnPrint" class="primary" title="Tip: in the print dialog choose &quot;Save as PDF&quot; and turn OFF &quot;Headers and footers&quot;">🖨️ Save as PDF</button>
+  <span class="saved-badge" id="savedBadge">saved</span>
+  </div>
+</header>
+
+<main id="app">
+  <div class="doc-header">
+    <input type="text" class="title" id="docTitle" placeholder="Document Title" />
+    <input type="text" class="subtitle" id="docSubtitle" placeholder="Subtitle / name / date (optional)" />
+    <div class="title-print" id="titlePrint"></div>
+    <div class="subtitle-print" id="subtitlePrint"></div>
+    <div class="total-marks" id="totalMarksRow" hidden>Total marks: <b id="totalMarks">0</b></div>
+  </div>
+
+  <div id="questions"></div>
+  <div id="answerKey"></div>
+</main>
+
+
+<script defer src="plotter.js"></script>
+<script defer src="script.js"></script>
+</body>
+</html>

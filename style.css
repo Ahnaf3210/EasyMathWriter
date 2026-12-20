@@ -1,0 +1,716 @@
+:root {
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --border: #d8dce3;
+  --accent: #2563eb;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --danger: #dc2626;
+  --danger-border: #fca5a5;
+  --danger-hover: #fef2f2;
+  --field: #fafbfc;
+  --input-bg: #ffffff;
+  --hover: #eef2ff;
+  --ok: #16a34a;
+}
+
+body.dark {
+  --bg: #0f172a;
+  --card: #1e293b;
+  --border: #334155;
+  --accent: #60a5fa;
+  --text: #e5e7eb;
+  --muted: #94a3b8;
+  --danger: #f87171;
+  --danger-border: #7f1d1d;
+  --danger-hover: #2a1a1f;
+  --field: #162033;
+  --input-bg: #0f172a;
+  --hover: #27354f;
+  --ok: #4ade80;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ==== Toolbar ==== */
+header {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  flex-wrap: wrap;
+}
+header h1 { font-size: 18px; margin: 0; flex: 1; }
+.toolbar { display: contents; } /* desktop: controls sit in the header row */
+header .byline {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+}
+button {
+  font-size: 14px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: 0.15s;
+}
+button:hover { background: var(--hover); border-color: var(--accent); }
+button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+button.primary:hover { background: var(--primary-hover); }
+button.danger { color: var(--danger); border-color: var(--danger-border); }
+button.danger:hover { background: var(--danger-hover); }
+button:disabled { opacity: 0.4; cursor: default; }
+button:disabled:hover { background: var(--input-bg); border-color: var(--border); }
+
+select {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* ==== Document ==== */
+main {
+  max-width: 900px;
+  margin: 20px auto;
+  padding: 0 16px 60px;
+}
+
+.doc-header {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.doc-header input.title {
+  width: 100%;
+  font-size: 22px;
+  font-weight: 600;
+  border: none;
+  border-bottom: 2px solid var(--border);
+  padding: 6px 0;
+  background: transparent;
+  color: var(--text);
+  outline: none;
+  margin-bottom: 8px;
+}
+.doc-header input.title:focus { border-color: var(--accent); }
+.doc-header input.subtitle {
+  width: 100%;
+  font-size: 14px;
+  color: var(--muted);
+  border: none;
+  border-bottom: 1px dashed var(--border);
+  padding: 4px 0;
+  background: transparent;
+  outline: none;
+}
+.doc-header input.subtitle:focus { border-color: var(--accent); }
+.total-marks {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: right;
+}
+.total-marks b { color: var(--text); }
+
+/* ==== Question block ==== */
+.block {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+  position: relative;
+}
+.block.dragging { opacity: 0.45; border-style: dashed; border-color: var(--accent); }
+.block-header {
+  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.block-header .label {
+  font-size: 14px;
+  flex: 1;
+  font-weight: 600;
+}
+.block-header button { padding: 4px 10px; font-size: 13px; }
+
+.drag-handle {
+  cursor: grab;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+  padding: 2px 4px;
+  user-select: none;
+}
+.drag-handle:active { cursor: grabbing; }
+
+.marks-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.marks-wrap input.marks {
+  width: 64px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.marks-print { display: none; }
+
+textarea {
+  width: 100%;
+  min-height: 50px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  font-family: inherit;
+  font-size: 15px;
+  resize: vertical;
+  background: var(--field);
+  color: var(--text);
+}
+textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.text-print { display: none; }
+
+math-field {
+  width: 100%;
+  font-size: 20px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  min-height: 60px;
+  margin-top: 8px;
+}
+
+.preview {
+  margin-top: 10px;
+  padding: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 17px;
+  overflow-x: auto;
+}
+.preview p { margin: 6px 0; }
+.preview .placeholder { color: var(--muted); }
+
+/* ==== Image upload ==== */
+.image-area { margin-top: 10px; }
+.image-uploader { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.image-uploader input[type="file"] { display: none; }
+.image-uploader .upload-btn {
+  font-size: 13px;
+  padding: 6px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--muted);
+  cursor: pointer;
+}
+.image-uploader .upload-btn:hover { border-color: var(--accent); color: var(--accent); }
+.image-figure {
+  margin: 8px 0 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+.image-figure.has-image { display: flex; }
+.image-figure img {
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+.image-figure input.caption {
+  width: 100%;
+  text-align: center;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
+  border: none;
+  border-bottom: 1px dashed var(--border);
+  background: transparent;
+  padding: 4px 0;
+  outline: none;
+}
+.image-figure input.caption:focus { border-color: var(--accent); }
+.image-figure .remove-image {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  cursor: pointer;
+}
+.image-figure .remove-image:hover { background: var(--danger-hover); }
+
+/* ==== Graph / function plotter ==== */
+.plot-editor {
+  display: none;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--field);
+}
+.block.has-plot .plot-editor { display: block; }
+.block.has-plot.plot-collapsed .plot-editor > :not(.plot-head) { display: none; }
+.plot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.plot-head { flex-wrap: wrap; }
+.plot-head > span { display: flex; flex-wrap: wrap; gap: 4px; }
+.plot-head button { padding: 3px 10px; font-size: 12px; margin-left: 0; }
+.plot-svg {
+  touch-action: none;            /* we handle drag / pinch ourselves */
+  max-width: 100%;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.plot-svg.dragging { cursor: grabbing; }
+.plot-svg svg { -webkit-user-drag: none; }
+.plot-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.plot-ranges label { display: flex; align-items: center; gap: 5px; }
+.plot-ranges input[type="number"],
+.plot-ranges select {
+  width: 72px;
+  padding: 3px 6px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text);
+}
+.plot-ranges select { width: auto; }
+.plot-insert {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.plot-insert button { padding: 3px 8px; font-size: 12px; }
+textarea.plot-src {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 13px;
+  min-height: 90px;
+  white-space: pre;
+}
+.plot-errors {
+  color: var(--danger);
+  font-size: 12px;
+  white-space: pre-line;
+  margin-top: 4px;
+}
+.plot-errors:empty { display: none; }
+.plot-help { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.plot-help summary { cursor: pointer; }
+.plot-help pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  color: var(--text);
+}
+.plot-figure {
+  display: none;
+  margin: 10px 0 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.block.has-plot .plot-figure { display: flex; }
+.plot-svg svg { border-radius: 6px; }
+.plot-figure input.plot-caption {
+  width: 100%;
+  text-align: center;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
+  border: none;
+  border-bottom: 1px dashed var(--border);
+  background: transparent;
+  padding: 4px 0;
+  outline: none;
+}
+.plot-figure input.plot-caption:focus { border-color: var(--accent); }
+.plot-caption-print { display: none; }
+
+/* ==== Symbol palette with tabs ==== */
+.palette { margin-top: 8px; }
+.palette-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.palette-tabs button {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 6px 6px 0 0;
+  border-bottom: none;
+  background: var(--field);
+  color: var(--muted);
+}
+.palette-tabs button.active {
+  background: var(--hover);
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.palette-panel { display: none; }
+.palette-panel.active {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 0 8px 8px 8px;
+  background: var(--field);
+}
+.palette-panel button {
+  padding: 4px 8px;
+  font-size: 13px;
+  font-family: "Cambria Math", "Latin Modern Math", serif;
+}
+
+/* ==== MCQ ==== */
+.mcq-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.mcq-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--field);
+}
+.mcq-option .letter {
+  font-weight: 700;
+  color: var(--accent);
+  min-width: 20px;
+}
+.mcq-option input[type="text"] {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+}
+.mcq-option .correct-toggle {
+  cursor: pointer;
+  font-size: 16px;
+  user-select: none;
+  opacity: 0.35;
+  transition: 0.15s;
+}
+.mcq-option .correct-toggle.on { opacity: 1; color: var(--ok); }
+.mcq-option.is-correct { border-color: var(--ok); }
+
+/* ==== Misc ==== */
+.hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+.saved-badge {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: auto;
+  transition: 0.3s;
+}
+.saved-badge.show { color: var(--ok); }
+
+/* ==== Answer key (print only) ==== */
+#answerKey { display: none; }
+#answerKey h2 { text-align: center; font-size: 20px; margin: 0 0 14px; }
+.key-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px 16px;
+  font-size: 16px;
+}
+.key-grid .key-item b { margin-left: 4px; }
+
+
+/* ==== "Powered by" footer ==== */
+.powered {
+  position: fixed;
+  right: 12px;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  opacity: 0.85;
+  z-index: 5;
+}
+.powered a { color: var(--accent); text-decoration: none; font-weight: 600; }
+.powered a:hover { text-decoration: underline; }
+
+/* ==== Mobile / touch ==== */
+@media (max-width: 640px) {
+  /* header: title scrolls away, toolbar stays pinned and swipes sideways */
+  header { display: contents; }
+  header h1 {
+    font-size: 16px;
+    padding: 10px 12px 0;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    background: var(--card);
+    flex: none;
+  }
+  header .byline { display: block; margin: 2px 0 0; }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 12px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .toolbar > * { flex: 0 0 auto; white-space: nowrap; }
+
+  button, select { min-height: 40px; }
+  /* 16px stops iOS Safari zooming in when a field is focused */
+  input, textarea, select, math-field { font-size: 16px; }
+  textarea.plot-src { font-size: 14px; }
+
+  main { margin: 12px auto; padding: 0 10px 56px; }
+  .block { padding: 12px; }
+  .doc-header { padding: 12px; }
+  .doc-header input.title { font-size: 20px; }
+
+  .block-header { gap: 6px; }
+  .block-header .label { flex: 0 0 auto; min-width: 2em; }
+  .block-header button { padding: 8px 12px; min-height: 36px; }
+  .marks-wrap { margin-left: auto; }
+  .drag-handle { display: none; } /* HTML5 drag & drop does not work on touch: use the arrows */
+
+  .palette-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .palette-tabs button { flex: 0 0 auto; min-height: 36px; }
+  .palette-panel.active { gap: 6px; }
+  .palette-panel button { min-width: 40px; min-height: 40px; }
+
+  math-field { font-size: 18px; }
+  .mcq-options { grid-template-columns: 1fr; }
+  .mcq-option { padding: 6px 10px; }
+  .mcq-option .correct-toggle { font-size: 22px; padding: 4px 6px; }
+
+  .plot-ranges input[type="number"] { width: 78px; min-height: 36px; }
+  .plot-head button, .plot-insert button { min-height: 36px; padding: 6px 10px; }
+  .image-uploader .upload-btn { padding: 10px 14px; font-size: 14px; }
+
+  .key-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+
+  /* footer sits in the page instead of covering the last question */
+  .powered {
+    position: static;
+    display: block;
+    width: max-content;
+    margin: 0 12px 16px auto;
+  }
+}
+
+/* print-only helpers are hidden on screen */
+.title-print, .subtitle-print, .opt-print, .caption-print { display: none; }
+
+/* ==== Print ==== */
+@page { margin: 16mm 15mm; }
+
+@media print {
+  /* ---- hide all editing UI ---- */
+  header, .powered, .palette, .image-area, .image-uploader, .hint, .no-print, .saved-badge,
+  .drag-handle, .marks-wrap, .correct-toggle, .block-header button,
+  .image-figure .remove-image, .image-figure input.caption,
+  .plot-editor, .plot-figure input.plot-caption,
+  textarea, math-field, .doc-header input,
+  .mcq-option input[type="text"] {
+    display: none !important;
+  }
+
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  /* always print in light colours, even if dark mode is on */
+  body.dark {
+    --bg: #fff; --card: #fff; --border: #d8dce3; --accent: #2563eb;
+    --text: #000; --muted: #444; --field: #fff; --input-bg: #fff; --ok: #16a34a;
+  }
+
+  html, body { background: #fff; }
+  body {
+    color: #000;
+    font-family: "Times New Roman", "Noto Serif", Georgia, serif;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  main { margin: 0; max-width: 100%; padding: 0; }
+
+  /* ---- document header ---- */
+  .doc-header {
+    border: none;
+    border-bottom: 1.5px solid #000;
+    border-radius: 0;
+    padding: 0 0 10px;
+    margin: 0 0 22px;
+    text-align: center;
+    background: none;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .doc-header.print-empty { border-bottom: none; padding: 0; margin-bottom: 6px; }
+  .title-print {
+    display: block; font-size: 26px; font-weight: 700; line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .subtitle-print { display: block; font-size: 15px; color: #333; margin-top: 4px; overflow-wrap: anywhere; }
+  .title-print:empty, .subtitle-print:empty { display: none; }
+  .total-marks { text-align: right; font-size: 14px; color: #000; margin-top: 8px; }
+
+  /* ---- question blocks: number in the margin, text beside it ---- */
+  .block {
+    display: flow-root;
+    position: relative;
+    border: none;
+    border-radius: 0;
+    background: none;
+    padding: 0 0 0 2.6em;
+    margin: 0 0 20px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  body[data-numbering="none"] .block { padding-left: 0; }
+  .block-header { display: block; margin: 0; }
+  .block-header .label {
+    position: absolute; left: 0; top: 0;
+    font-size: 16px; font-weight: 700;
+  }
+  .marks-print {
+    display: block; float: right; margin: 0 0 4px 14px;
+    font-size: 13px; font-weight: 600;
+  }
+  .marks-print:empty { display: none; }
+
+  .text-print {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 16px;
+    margin: 0 0 4px;
+  }
+  .text-print:empty { display: none; }
+
+  .preview { border: none; padding: 0; margin: 0; font-size: 13.5px; overflow: visible; }
+  .preview.empty, .preview:empty, .preview .placeholder { display: none; }
+  .preview .katex-display { margin: 0.6em 0; }
+
+  /* ---- MCQ ---- */
+  .mcq-options { margin-top: 6px; gap: 4px 28px; }
+  .mcq-options[data-long="1"] { grid-template-columns: 1fr; }
+  .mcq-option {
+    border: none; background: transparent; padding: 2px 0;
+    align-items: baseline; gap: 6px;
+    break-inside: avoid;
+  }
+  .mcq-option .letter { color: #000; }
+  .opt-print { display: block; flex: 1; overflow-wrap: anywhere; }
+
+  /* ---- images ---- */
+  .image-figure { display: none; }
+  .image-figure.has-image { display: flex; margin: 10px 0 0; break-inside: avoid; }
+  .image-figure img { max-width: 100%; max-height: 300px; border: none; border-radius: 0; }
+  .caption-print {
+    display: block; text-align: center;
+    font-size: 13px; font-style: italic; color: #444;
+  }
+  .caption-print:empty { display: none; }
+
+  /* ---- graphs ---- */
+  .plot-figure { margin: 10px 0 0; break-inside: avoid; page-break-inside: avoid; }
+  .plot-svg svg { border-radius: 0; }
+  .plot-caption-print {
+    display: block; text-align: center;
+    font-size: 13px; font-style: italic; color: #444;
+  }
+  .plot-caption-print:empty { display: none; }
+
+  /* ---- print modes ---- */
+  body[data-print="paper"] #answerKey,
+  body[data-print="answers"] #answerKey { display: none; }
+
+  body[data-print="answers"] .mcq-option.is-correct { font-weight: 700; }
+  body[data-print="answers"] .mcq-option.is-correct .opt-print::after { content: "  \2713"; }
+
+  body[data-print="key"] #questions { display: none; }
+  body[data-print="key"] #answerKey { display: block; }
+  #answerKey h2 { font-size: 20px; margin: 0 0 14px; }
+  .key-grid .key-item { break-inside: avoid; }
+}
