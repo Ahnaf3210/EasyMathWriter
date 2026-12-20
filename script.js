@@ -81,16 +81,17 @@ window.addEventListener('DOMContentLoaded', () => {
   initTheme();
   if (!loadFromStorage()) addQuestion();
 
-  // header controls
+  // toolbar
   $('numberingMode').addEventListener('change', () => { renumberAll(); scheduleSave(); });
-  $('btnAddQuestion').addEventListener('click', () => addQuestion());
-  $('btnAddMCQ').addEventListener('click', () => addMCQ());
+  document.querySelectorAll('[data-add]').forEach((btn) =>
+    btn.addEventListener('click', () => userAdd(btn.dataset.add)));
   $('btnExport').addEventListener('click', exportJSON);
   $('btnImport').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', importJSON);
   $('btnTheme').addEventListener('click', toggleTheme);
   $('btnClear').addEventListener('click', clearAll);
-  $('btnPrint').addEventListener('click', () => { preparePrint(); window.print(); });
+  $('btnPrint').addEventListener('click', printDocument);
+  $('btnPreview').addEventListener('click', openPreview);
   $('printMode').addEventListener('change', applyPrintMode);
   $('btnUndo').addEventListener('click', undo);
   $('btnRedo').addEventListener('click', redo);
@@ -101,15 +102,44 @@ window.addEventListener('DOMContentLoaded', () => {
   bindDragAndDrop();
   bindPlotInteraction();
   bindKeyboardShortcuts();
+  bindPreview();
 
   // Build the answer key whenever the page is about to print (also covers Ctrl+P)
   applyPrintMode();
-  window.addEventListener('beforeprint', preparePrint);
+  window.addEventListener('beforeprint', () => { setPrintTitle(); preparePrint(); });
+  window.addEventListener('afterprint', restoreTitle);
 
   renumberAll();
   updateTotalMarks();
   pushHistory(true);
 });
+
+// Add a block because the person clicked a button: scroll to it and start typing
+function userAdd(kind) {
+  const block = kind === 'mcq' ? addMCQ() : addQuestion();
+  block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const ta = block.querySelector('.part-text textarea');
+  if (ta && !window.matchMedia('(pointer: coarse)').matches) setTimeout(() => ta.focus({ preventScroll: true }), 60);
+  return block;
+}
+
+// ============ Printing ============
+// The browser prints the page <title> in the corner of every page (when "Headers and footers"
+// is on), so while printing we swap it for the document's own title instead of the app name.
+let titleBackup = null;
+function setPrintTitle() {
+  if (titleBackup === null) titleBackup = document.title;
+  document.title = $('docTitle').value.trim() || '\u00A0';
+}
+function restoreTitle() {
+  if (titleBackup !== null) { document.title = titleBackup; titleBackup = null; }
+}
+function printDocument() {
+  closePreview();
+  setPrintTitle();
+  preparePrint();
+  window.print();
+}
 
 // ============ Theme (dark mode) ============
 function initTheme() {
@@ -206,6 +236,21 @@ function paletteHTML() {
     </div>`;
 }
 
+const DEFAULT_PARTS = () => [
+  { type: 'text', value: '' },
+  { type: 'math', lines: [''], layout: 'align' }
+];
+
+// Old documents stored one text box and one equation per block.
+function normalizeParts(data) {
+  if (!data) return DEFAULT_PARTS();
+  if (Array.isArray(data.parts)) return data.parts;
+  const out = [];
+  if (data.text) out.push({ type: 'text', value: data.text });
+  if (data.latex) out.push({ type: 'math', lines: [data.latex], layout: 'align' });
+  return out.length ? out : DEFAULT_PARTS();
+}
+
 function createBlock(type, data = null, afterEl = null) {
   counter++;
   const isMCQ = type === 'mcq';
@@ -231,34 +276,38 @@ function createBlock(type, data = null, afterEl = null) {
     <div class="block-header">
       <span class="drag-handle" title="Drag to reorder">⠿</span>
       <span class="label"></span>
+      <span class="type-tag no-print">${isMCQ ? 'MCQ' : 'Question'}</span>
+      <span class="spacer"></span>
       <label class="marks-wrap">Marks
         <input type="number" class="marks" min="0" step="0.5" placeholder="0" />
       </label>
       <span class="marks-print"></span>
-      <button type="button" data-action="up" title="Move up">↑</button>
-      <button type="button" data-action="down" title="Move down">↓</button>
-      <button type="button" data-action="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button>
-      <button type="button" data-action="delete" class="danger">Delete</button>
+      <span class="header-btns no-print">
+        <button type="button" data-action="up" title="Move up" aria-label="Move up">↑</button>
+        <button type="button" data-action="down" title="Move down" aria-label="Move down">↓</button>
+        <button type="button" data-action="duplicate" title="Duplicate (Ctrl+D)" aria-label="Duplicate">⧉</button>
+        <button type="button" data-action="delete" class="danger" title="Delete" aria-label="Delete">🗑</button>
+      </span>
     </div>
 
-    <textarea placeholder="${isMCQ ? 'Question text...' : 'Question text (optional)...'}"></textarea>
-    <div class="text-print"></div>
+    <details class="palette-wrap no-print">
+      <summary>Σ Math symbols</summary>
+      ${paletteHTML()}
+    </details>
 
-    ${paletteHTML()}
-
-    <math-field></math-field>
-    ${isMCQ ? '' : '<div class="hint no-print">Type LaTeX or use the palette above.</div>'}
+    <div class="parts"></div>
     ${optionsHTML}
 
-    <div class="image-area no-print">
-      <div class="image-uploader">
-        <label class="upload-btn">
-          🖼️ Add image
-          <input type="file" accept="image/*" data-image-input />
-        </label>
-        <button type="button" class="upload-btn" data-plot-action="add" title="Plot a function or draw vectors / geometry">📈 Add / edit graph</button>
-      </div>
+    <div class="block-tools no-print">
+      <button type="button" class="chip" data-add-part="text" title="Add a paragraph of text">＋ Text</button>
+      <button type="button" class="chip" data-add-part="math" title="Add an equation (can have several lines)">＋ Equation</button>
+      <label class="chip" title="Add an image">
+        🖼️ Image
+        <input type="file" accept="image/*" data-image-input />
+      </label>
+      <button type="button" class="chip" data-plot-action="add" title="Plot a function or draw vectors / geometry">📈 Graph</button>
     </div>
+
     <figure class="image-figure">
       <img alt="Diagram" />
       <input type="text" class="caption no-print" placeholder="Add a caption (optional)" />
@@ -267,22 +316,14 @@ function createBlock(type, data = null, afterEl = null) {
     </figure>
 
     ${plotEditorHTML()}
-
-    <div class="preview"></div>
   `;
 
   const container = $('questions');
   if (afterEl && afterEl.parentNode === container) afterEl.after(block);
   else container.appendChild(block);
 
-  const mf = block.querySelector('math-field');
-  const textarea = block.querySelector('textarea');
-  const preview = block.querySelector('.preview');
-
   // Fill from data
   if (data) {
-    textarea.value = data.text || '';
-    mf.value = data.latex || '';
     if (data.marks) block.querySelector('.marks').value = data.marks;
     if (isMCQ) {
       const opts = block.querySelectorAll('input[data-opt]');
@@ -298,18 +339,9 @@ function createBlock(type, data = null, afterEl = null) {
     if (data.image) setBlockImage(block, data.image.src, data.image.caption);
     if (data.plot) setBlockPlot(block, data.plot);
   }
+  normalizeParts(data).forEach(p => addPart(block, p));
   syncTextPrint(block);
   syncMarksPrint(block);
-
-  const update = () => {
-    const latex = getLatex(mf);
-    preview.classList.toggle('empty', !latex);
-    preview.innerHTML = latex
-      ? (window.katex ? katex.renderToString(latex, { displayMode: true, throwOnError: false }) : latex)
-      : (isMCQ ? '' : '<span class="placeholder">— preview —</span>');
-  };
-  mf.addEventListener('input', () => { update(); scheduleSave(); });
-  update();
 
   renumberAll();
   updateTotalMarks();
@@ -317,8 +349,160 @@ function createBlock(type, data = null, afterEl = null) {
   return block;
 }
 
+// ============ Content parts: text and (multi-line) equations ============
+const PART_BTNS = `
+  <span class="part-btns">
+    <button type="button" data-part-action="up" title="Move up" aria-label="Move up">↑</button>
+    <button type="button" data-part-action="down" title="Move down" aria-label="Move down">↓</button>
+    <button type="button" data-part-action="delete" class="danger" title="Remove" aria-label="Remove">✕</button>
+  </span>`;
+
+function autoGrow(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = Math.max(ta.scrollHeight + 2, 52) + 'px';
+}
+
+function addPart(block, spec, afterPart = null) {
+  const wrap = block.querySelector('.parts');
+  const el = document.createElement('div');
+  el.dataset.part = spec.type === 'math' ? 'math' : 'text';
+
+  if (spec.type === 'math') {
+    el.className = 'part part-math';
+    el.innerHTML = `
+      <div class="part-bar no-print">
+        <span class="part-tag">Equation</span>
+        <select class="layout-select" data-layout title="How the lines line up">
+          <option value="align">Align at =</option>
+          <option value="center">Centered</option>
+          <option value="left">Left-aligned</option>
+        </select>
+        ${PART_BTNS}
+      </div>
+      <div class="eq-lines"></div>
+      <div class="eq-foot no-print">
+        <button type="button" data-part-action="add-line">＋ Add line</button>
+        <span class="hint">Press Enter for a new line</span>
+      </div>
+      <div class="preview"></div>`;
+  } else {
+    el.className = 'part part-text';
+    el.innerHTML = `
+      <div class="part-bar no-print"><span class="part-tag">Text</span>${PART_BTNS}</div>
+      <textarea rows="2" placeholder="Write text here…"></textarea>
+      <div class="text-print"></div>`;
+  }
+
+  if (afterPart && afterPart.parentNode === wrap) afterPart.after(el); else wrap.appendChild(el);
+
+  if (spec.type === 'math') {
+    el.querySelector('[data-layout]').value = ['align', 'center', 'left'].includes(spec.layout) ? spec.layout : 'align';
+    const lines = Array.isArray(spec.lines) && spec.lines.length ? spec.lines : [''];
+    lines.forEach(l => addEqLine(el, l));
+    renderMathPart(el);
+  } else {
+    const ta = el.querySelector('textarea');
+    ta.value = spec.value || '';
+    el.querySelector('.text-print').textContent = ta.value;
+    autoGrow(ta);
+  }
+  return el;
+}
+
+function addEqLine(part, latex = '', afterLine = null) {
+  const box = part.querySelector('.eq-lines');
+  const row = document.createElement('div');
+  row.className = 'eq-line';
+  row.innerHTML = `<math-field></math-field>
+    <button type="button" class="eq-del no-print" data-part-action="del-line" title="Remove this line" aria-label="Remove line">✕</button>`;
+  if (afterLine && afterLine.parentNode === box) afterLine.after(row); else box.appendChild(row);
+
+  const mf = row.querySelector('math-field');
+  mf.value = latex || '';
+  mf.addEventListener('input', () => { renderMathPart(part); scheduleSave(); });
+  mf.addEventListener('keydown', (e) => onEqKeydown(e, part, row, mf), true);
+  // arrow up / down at the edge of a line moves to the neighbouring line
+  mf.addEventListener('move-out', (ev) => {
+    const dir = ev.detail && ev.detail.direction;
+    const sib = dir === 'upward' ? row.previousElementSibling : dir === 'downward' ? row.nextElementSibling : null;
+    if (sib && sib.querySelector('math-field')) { ev.preventDefault(); sib.querySelector('math-field').focus(); }
+  });
+  return mf;
+}
+
+function focusLater(mf, atEnd = false) {
+  setTimeout(() => {
+    mf.focus();
+    if (atEnd && typeof mf.executeCommand === 'function') {
+      try { mf.executeCommand('moveToMathfieldEnd'); } catch (e) {}
+    }
+  }, 0);
+}
+
+function onEqKeydown(e, part, row, mf) {
+  if (e.isComposing) return;
+  const latex = getLatex(mf);
+  const plainEnter = e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+  if (plainEnter && !latex.includes('\\begin')) {        // inside a matrix Enter keeps its normal job
+    e.preventDefault();
+    e.stopPropagation();
+    focusLater(addEqLine(part, '', row));
+    renderMathPart(part);
+    scheduleSave();
+  } else if (e.key === 'Backspace' && latex === '' && part.querySelectorAll('.eq-line').length > 1) {
+    e.preventDefault();
+    e.stopPropagation();
+    const prev = row.previousElementSibling;
+    const target = prev || row.nextElementSibling;
+    row.remove();
+    focusLater(target.querySelector('math-field'), !!prev);
+    renderMathPart(part);
+    scheduleSave();
+  }
+}
+
+// ---- turning the lines of an equation into one piece of LaTeX ----
+const hasAmp = (l) => /(^|[^\\])&/.test(l);
+
+// Put an alignment mark (&) in front of the first top-level "=" of a line
+function alignLine(l) {
+  if (hasAmp(l) || l.includes('\\begin')) return l;      // already aligned by hand, or a matrix / cases
+  let depth = 0;
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (c === '=' && depth === 0) return l.slice(0, i) + '&' + l.slice(i);
+  }
+  return '&' + l;
+}
+
+function buildMathLatex(lines, layout) {
+  lines = lines.map(l => (l || '').trim()).filter(Boolean);
+  if (!lines.length) return '';
+  if (lines.length === 1 && !hasAmp(lines[0])) return lines[0];
+  const env = layout === 'center' ? 'gathered' : 'aligned';
+  const rows = lines.map(l =>
+    layout === 'center' ? l : layout === 'left' ? (hasAmp(l) ? l : '&' + l) : alignLine(l));
+  return `\\begin{${env}}${rows.join(' \\\\[6pt] ')}\\end{${env}}`;
+}
+
+function renderMathPart(part) {
+  const lines = [...part.querySelectorAll('math-field')].map(getLatex);
+  const layout = part.querySelector('[data-layout]').value;
+  const latex = buildMathLatex(lines, layout);
+  const prev = part.querySelector('.preview');
+  prev.classList.toggle('empty', !latex);
+  prev.innerHTML = latex
+    ? (window.katex ? katex.renderToString(latex, { displayMode: true, throwOnError: false }) : escHTML(latex))
+    : '<span class="placeholder">— equation preview —</span>';
+}
+
 function syncTextPrint(block) {
-  block.querySelector('.text-print').textContent = block.querySelector('textarea').value;
+  block.querySelectorAll('.part-text').forEach((p) => {
+    p.querySelector('.text-print').textContent = p.querySelector('textarea').value;
+  });
 }
 
 function syncMarksPrint(block) {
@@ -600,10 +784,47 @@ function bindBlockEvents() {
     // symbol button
     const symBtn = e.target.closest('[data-latex]');
     if (symBtn) {
-      const mf = block.querySelector('math-field');
+      // goes into the equation line you were last in (or the first one, or a new equation)
+      let mf = block._mf && block._mf.isConnected ? block._mf : block.querySelector('.part-math math-field');
+      if (!mf) mf = addPart(block, { type: 'math', lines: [''], layout: 'align' }).querySelector('math-field');
+      block._mf = mf;
       mf.focus();
-      mf.insert(symBtn.dataset.latex);
+      if (typeof mf.insert === 'function') mf.insert(symBtn.dataset.latex);
       mf.dispatchEvent(new Event('input'));
+      return;
+    }
+
+    // part controls (move / remove / add or remove an equation line)
+    const partBtn = e.target.closest('[data-part-action]');
+    if (partBtn) {
+      e.preventDefault();
+      const part = partBtn.closest('.part');
+      const act = partBtn.dataset.partAction;
+      if (act === 'up' && part.previousElementSibling) part.parentNode.insertBefore(part, part.previousElementSibling);
+      else if (act === 'down' && part.nextElementSibling) part.parentNode.insertBefore(part.nextElementSibling, part);
+      else if (act === 'delete') part.remove();
+      else if (act === 'add-line') {
+        const rows = part.querySelectorAll('.eq-line');
+        focusLater(addEqLine(part, '', rows[rows.length - 1]));
+        renderMathPart(part);
+      } else if (act === 'del-line') {
+        const row = partBtn.closest('.eq-line');
+        if (part.querySelectorAll('.eq-line').length > 1) row.remove();
+        else row.querySelector('math-field').value = '';
+        renderMathPart(part);
+      }
+      scheduleSave();
+      return;
+    }
+
+    // add a text / equation part
+    const addBtn = e.target.closest('[data-add-part]');
+    if (addBtn) {
+      const kind = addBtn.dataset.addPart;
+      const part = addPart(block, kind === 'math' ? { type: 'math', lines: [''], layout: 'align' } : { type: 'text', value: '' });
+      if (kind === 'math') focusLater(part.querySelector('math-field'));
+      else part.querySelector('textarea').focus();
+      scheduleSave();
       return;
     }
 
@@ -678,7 +899,14 @@ function bindBlockEvents() {
     }
 
     if (e.target.tagName === 'TEXTAREA') {
-      syncTextPrint(block);
+      const part = e.target.closest('.part-text');
+      if (part) {
+        part.querySelector('.text-print').textContent = e.target.value;
+        autoGrow(e.target);
+      }
+      scheduleSave();
+    } else if (e.target.matches && e.target.matches('[data-layout]')) {
+      renderMathPart(e.target.closest('.part-math'));
       scheduleSave();
     } else if (e.target.classList.contains('marks')) {
       syncMarksPrint(block);
@@ -690,6 +918,13 @@ function bindBlockEvents() {
     } else if (e.target.matches('input[data-opt]')) {
       scheduleSave();
     }
+  });
+
+  // remember which equation line was used last, so palette buttons know where to insert
+  container.addEventListener('focusin', (e) => {
+    const mf = e.target.closest && e.target.closest('math-field');
+    const block = mf && mf.closest('.block');
+    if (block) block._mf = mf;
   });
 
   container.addEventListener('change', (e) => {
@@ -856,8 +1091,13 @@ function bindDragAndDrop() {
 }
 
 // ============ Numbering & Total Marks ============
+function updateEmptyState() {
+  $('emptyState').hidden = document.querySelectorAll('#questions .block').length > 0;
+}
+
 function renumberAll() {
   const blocks = document.querySelectorAll('#questions .block');
+  updateEmptyState();
   const mode = $('numberingMode').value;
   document.body.dataset.numbering = mode;
 
@@ -909,8 +1149,9 @@ function serializeBlock(block) {
   const isMCQ = block.dataset.type === 'mcq';
   const data = {
     type: block.dataset.type,
-    text: block.querySelector('textarea').value,
-    latex: getLatex(block.querySelector('math-field')),
+    parts: [...block.querySelectorAll('.parts > .part')].map((p) => p.classList.contains('part-math')
+      ? { type: 'math', layout: p.querySelector('[data-layout]').value, lines: [...p.querySelectorAll('math-field')].map(getLatex) }
+      : { type: 'text', value: p.querySelector('textarea').value }),
     marks: block.querySelector('.marks').value
   };
 
@@ -998,6 +1239,7 @@ function clearAll() {
     $('questions').innerHTML = '';
     $('docTitle').value = '';
     $('docSubtitle').value = '';
+    updateEmptyState();
     updateTotalMarks();
     scheduleSave();
   }
@@ -1088,4 +1330,138 @@ function bindKeyboardShortcuts() {
       }
     }
   });
+}
+
+// ============ PDF preview ============
+// A4 at 96 dpi, with the same 16mm / 15mm page margins print.css asks for.
+const PV = { W: 794, H: 1123, MX: 56.7, MY: 60.5 };
+const pv = { scale: 1, fit: true, height: PV.H };
+
+function bindPreview() {
+  $('pvClose').addEventListener('click', closePreview);
+  $('pvPrint').addEventListener('click', printDocument);
+  $('pvMode').addEventListener('change', () => {
+    $('printMode').value = $('pvMode').value;
+    renderPreview();
+  });
+  $('pvZoomIn').addEventListener('click', () => { pv.fit = false; pv.scale = Math.min(2, pv.scale + 0.1); applyPreviewScale(); });
+  $('pvZoomOut').addEventListener('click', () => { pv.fit = false; pv.scale = Math.max(0.3, pv.scale - 0.1); applyPreviewScale(); });
+  $('pvFit').addEventListener('click', () => { pv.fit = true; applyPreviewScale(); });
+  window.addEventListener('resize', () => { if (!$('previewModal').hidden && pv.fit) applyPreviewScale(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('previewModal').hidden) closePreview();
+  });
+}
+
+function openPreview() {
+  const modal = $('previewModal');
+  modal.hidden = false;
+  document.body.classList.add('modal-open');
+  $('pvMode').value = $('printMode').value;
+  pv.fit = true;
+  renderPreview();
+  $('pvClose').focus();
+}
+
+function closePreview() {
+  const modal = $('previewModal');
+  if (modal.hidden) return;
+  modal.hidden = true;
+  document.body.classList.remove('modal-open');
+  $('pvFrame').removeAttribute('srcdoc');
+}
+
+function buildPreviewHTML() {
+  preparePrint();                                   // fills the print mirrors + answer key
+  const clone = $('app').cloneNode(true);
+  clone.querySelectorAll('math-field, textarea, .no-print, .modal').forEach(n => n.remove());
+  clone.querySelectorAll('[data-image-src]').forEach(n => n.removeAttribute('data-image-src'));
+  const gap = getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#d7dbe2';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<base href="${escHTML(document.baseURI)}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="print.css">
+<style>
+  html, body { margin: 0; background: #fff; overflow: hidden; }
+  #paper { position: relative; box-sizing: border-box; width: ${PV.W}px; min-height: ${PV.H}px;
+           padding: ${PV.MY}px ${PV.MX}px; background: #fff; }
+  .pv-band { position: absolute; left: 0; right: 0; height: 14px; background: ${gap};
+             box-shadow: inset 0 1px 0 rgba(0,0,0,.12), inset 0 -1px 0 rgba(0,0,0,.12); }
+  .pv-label { position: absolute; left: 0; right: 0; text-align: center; font: 11px system-ui, sans-serif; color: #8a93a5; }
+</style></head>
+<body data-numbering="${escHTML($('numberingMode').value)}" data-print="${escHTML($('printMode').value)}">
+<div id="paper">${clone.outerHTML}</div></body></html>`;
+}
+
+function renderPreview() {
+  const frame = $('pvFrame');
+  $('pvInfo').textContent = 'Building preview…';
+  frame.onload = async () => {
+    const doc = frame.contentDocument;
+    if (!doc || !doc.getElementById('paper')) return;
+    try { await doc.fonts.ready; } catch (e) {}
+    await Promise.all([...doc.images].map(img => (img.complete ? 0 : new Promise(r => { img.onload = img.onerror = r; }))));
+    const pages = paginatePreview(doc);
+    $('pvInfo').textContent = pages + (pages === 1 ? ' page' : ' pages');
+    applyPreviewScale();
+  };
+  frame.srcdoc = buildPreviewHTML();
+}
+
+// Mimics the printer: items never start in the bottom margin, and ones that don't fit
+// the rest of a page move to the next page (the real print uses break-inside: avoid).
+function paginatePreview(doc) {
+  const paper = doc.getElementById('paper');
+  paper.querySelectorAll('.pv-band, .pv-label').forEach(n => n.remove());
+  const items = [...doc.querySelectorAll('#app > .doc-header, #questions > .block, #answerKey')];
+  items.forEach(el => { el.style.marginTop = ''; });
+  paper.style.height = '';
+
+  const room = PV.H - 2 * PV.MY;
+  let bottom = PV.MY;
+  items.forEach((el) => {
+    if (!el.getClientRects().length) return;            // not shown in this print mode
+    const y = el.offsetTop, h = el.offsetHeight;
+    const k = Math.floor(y / PV.H);
+    if (y + h > k * PV.H + PV.H - PV.MY + 0.5 && h <= room) {
+      const target = (k + 1) * PV.H + PV.MY;
+      let m = 0;
+      for (let i = 0; i < 4; i++) {                     // adjacent margins collapse, so nudge until it lands
+        const diff = target - el.offsetTop;
+        if (Math.abs(diff) < 0.5) break;
+        m += diff;
+        el.style.marginTop = m + 'px';
+      }
+    }
+    bottom = el.offsetTop + el.offsetHeight;
+  });
+
+  const pages = Math.max(1, Math.ceil((bottom + PV.MY) / PV.H));
+  paper.style.height = pages * PV.H + 'px';
+  for (let k = 1; k <= pages; k++) {
+    if (k < pages) {
+      const band = doc.createElement('div');
+      band.className = 'pv-band';
+      band.style.top = (k * PV.H - 7) + 'px';
+      paper.appendChild(band);
+    }
+    const label = doc.createElement('div');
+    label.className = 'pv-label';
+    label.style.top = (k * PV.H - 34) + 'px';
+    label.textContent = `Page ${k} of ${pages}`;
+    paper.appendChild(label);
+  }
+  pv.height = pages * PV.H;
+  return pages;
+}
+
+function applyPreviewScale() {
+  if (pv.fit) pv.scale = Math.min(1, Math.max(0.3, ($('pvScroll').clientWidth - 24) / PV.W));
+  $('pvStage').style.width = PV.W * pv.scale + 'px';
+  $('pvStage').style.height = pv.height * pv.scale + 'px';
+  const frame = $('pvFrame');
+  frame.style.height = pv.height + 'px';
+  frame.style.transform = `scale(${pv.scale})`;
+  $('pvFit').textContent = Math.round(pv.scale * 100) + '%';
 }

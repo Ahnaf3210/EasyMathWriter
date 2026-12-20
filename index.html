@@ -13,46 +13,62 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
 
 <link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="print.css" media="print" />
 </head>
 <body>
 
-<header>
-  <h1>📐 Math Writer <span class="byline">by Ahnaf Hossain</span></h1>
-
-  <div class="toolbar">
-  <select id="numberingMode" title="Numbering style">
-    <option value="numeric">1. 2. 3.</option>
-    <option value="roman">i. ii. iii.</option>
-    <option value="alpha">a) b) c)</option>
-    <option value="none">No numbers</option>
-  </select>
-
-  <button id="btnAddQuestion">+ Question</button>
-  <button id="btnAddMCQ">+ MCQ</button>
-
-  <button id="btnUndo" title="Undo (Ctrl+Z)">↶</button>
-  <button id="btnRedo" title="Redo (Ctrl+Y)">↷</button>
-
-  <button id="btnExport" title="Download this document as a .json file">⬇️ Export</button>
-  <button id="btnImport" title="Load a document from a .json file">⬆️ Import</button>
-  <input type="file" id="importFile" accept=".json,application/json" hidden />
-
-  <button id="btnTheme" title="Toggle dark mode">🌙</button>
-  <button id="btnClear" class="danger">Clear</button>
-
-  <select id="printMode" title="What to print">
-    <option value="paper">Print: Question paper</option>
-    <option value="answers">Print: With answers marked</option>
-    <option value="key">Print: Answer key only</option>
-  </select>
-  <button id="btnPrint" class="primary" title="Tip: in the print dialog choose &quot;Save as PDF&quot; and turn OFF &quot;Headers and footers&quot;">🖨️ Save as PDF</button>
-  <span class="saved-badge" id="savedBadge">saved</span>
+<header class="app-header">
+  <h1><span class="logo">📐</span> Math Writer <span class="byline">by Ahnaf Hossain</span></h1>
+  <div class="header-right">
+    <span class="saved-badge" id="savedBadge">Saved</span>
+    <button id="btnTheme" class="icon-btn" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
   </div>
 </header>
 
+<nav class="toolbar" aria-label="Editor toolbar">
+  <div class="tb-group">
+    <select id="numberingMode" title="Numbering style" aria-label="Numbering style">
+      <option value="numeric">1. 2. 3.</option>
+      <option value="roman">i. ii. iii.</option>
+      <option value="alpha">a) b) c)</option>
+      <option value="none">No numbers</option>
+    </select>
+  </div>
+
+  <div class="tb-group">
+    <button id="btnAddQuestion" class="add" data-add="q">＋ Question</button>
+    <button id="btnAddMCQ" class="add" data-add="mcq">＋ MCQ</button>
+  </div>
+
+  <div class="tb-group">
+    <button id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+    <button id="btnRedo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+  </div>
+
+  <div class="tb-group">
+    <button id="btnExport" title="Download this document as a .json file">⬇️ Export</button>
+    <button id="btnImport" title="Load a document from a .json file">⬆️ Import</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden />
+  </div>
+
+  <div class="tb-group solo"><button id="btnClear" class="danger">Clear</button></div>
+
+  <span class="tb-spacer"></span>
+
+  <div class="tb-group cta">
+    <select id="printMode" title="What to print" aria-label="What to print">
+      <option value="paper">Question paper</option>
+      <option value="answers">With answers marked</option>
+      <option value="key">Answer key only</option>
+    </select>
+    <button id="btnPreview" title="See how the PDF will look">👁️ Preview</button>
+    <button id="btnPrint" class="primary" title="Tip: in the print dialog choose &quot;Save as PDF&quot; and turn OFF &quot;Headers and footers&quot;">🖨️ Save as PDF</button>
+  </div>
+</nav>
+
 <main id="app">
   <div class="doc-header">
-    <input type="text" class="title" id="docTitle" placeholder="Document Title" />
+    <input type="text" class="title" id="docTitle" placeholder="Document title" />
     <input type="text" class="subtitle" id="docSubtitle" placeholder="Subtitle / name / date (optional)" />
     <div class="title-print" id="titlePrint"></div>
     <div class="subtitle-print" id="subtitlePrint"></div>
@@ -60,9 +76,45 @@
   </div>
 
   <div id="questions"></div>
+
+  <div class="empty-state" id="emptyState" hidden>
+    <div class="big">📝</div>
+    <strong>No questions yet</strong>
+    <p>Add a question or a multiple-choice question to get started.</p>
+  </div>
+
+  <div class="add-row no-print">
+    <button type="button" data-add="q">＋ Question</button>
+    <button type="button" data-add="mcq">＋ MCQ</button>
+  </div>
+
   <div id="answerKey"></div>
 </main>
 
+<!-- PDF preview -->
+<div id="previewModal" class="modal" role="dialog" aria-modal="true" aria-label="PDF preview" hidden>
+  <div class="modal-bar">
+    <strong class="modal-title">PDF preview</strong>
+    <select id="pvMode" aria-label="What to preview">
+      <option value="paper">Question paper</option>
+      <option value="answers">With answers marked</option>
+      <option value="key">Answer key only</option>
+    </select>
+    <span class="tb-spacer"></span>
+    <span id="pvInfo" class="pv-info"></span>
+    <div class="tb-group">
+      <button id="pvZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="pvFit" class="pv-zoom-label" title="Fit to width">100%</button>
+      <button id="pvZoomIn" title="Zoom in" aria-label="Zoom in">＋</button>
+    </div>
+    <button id="pvPrint" class="primary">🖨️ Save as PDF</button>
+    <button id="pvClose" aria-label="Close preview" title="Close (Esc)">✕</button>
+  </div>
+  <div class="pv-scroll" id="pvScroll">
+    <div class="pv-stage" id="pvStage"><iframe id="pvFrame" title="Preview of the PDF" scrolling="no"></iframe></div>
+    <p class="pv-note">Page breaks here are an estimate. The final PDF is made by your browser's print dialog (A4 shown).</p>
+  </div>
+</div>
 
 <script defer src="plotter.js"></script>
 <script defer src="script.js"></script>

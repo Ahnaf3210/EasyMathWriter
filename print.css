@@ -1,0 +1,153 @@
+/* ==========================================================================
+   Math Writer: print / PDF styles.
+   index.html loads this with media="print"; the PDF preview loads it as a
+   normal stylesheet so what you see there is what gets printed.
+   ========================================================================== */
+@page { margin: 16mm 15mm; }
+
+/* ---- hide all editing UI ---- */
+header, .app-header, .toolbar, .add-row, .empty-state, .modal,
+.palette, .palette-wrap, .block-tools, .image-area, .image-uploader, .hint, .no-print, .saved-badge,
+.drag-handle, .marks-wrap, .correct-toggle, .block-header button, .header-btns, .type-tag, .spacer,
+.part-bar, .eq-lines, .eq-foot,
+.image-figure .remove-image, .image-figure input.caption,
+.plot-editor, .plot-figure input.plot-caption,
+textarea, math-field, .doc-header input,
+.mcq-option input[type="text"] {
+  display: none !important;
+}
+
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* always print in light colours, even if dark mode is on */
+body.dark {
+  color-scheme: light;
+  --bg: #fff; --card: #fff; --border: #d8dce3; --accent: #2563eb;
+  --text: #000; --muted: #444; --field: #fff; --input-bg: #fff; --ok: #16a34a;
+}
+
+html, body { background: #fff; }
+body {
+  color: #000;
+  font-family: "Times New Roman", "Noto Serif", Georgia, serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+main { margin: 0; max-width: 100%; padding: 0; }
+
+/* ---- document header ---- */
+.doc-header {
+  border: none;
+  border-bottom: 1.5px solid #000;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0 0 10px;
+  margin: 0 0 22px;
+  text-align: center;
+  background: none;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.doc-header.print-empty { border-bottom: none; padding: 0; margin-bottom: 6px; }
+.title-print {
+  display: block; font-size: 26px; font-weight: 700; line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.subtitle-print { display: block; font-size: 15px; color: #333; margin-top: 4px; overflow-wrap: anywhere; }
+.title-print:empty, .subtitle-print:empty { display: none; }
+.total-marks { text-align: right; font-size: 14px; color: #000; margin-top: 8px; }
+.total-marks b { font-size: inherit; }
+
+/* ---- question blocks: number in the margin, text beside it ---- */
+.block {
+  display: flow-root;
+  position: relative;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  padding: 0 0 0 2.6em;
+  margin: 0 0 20px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+body[data-numbering="none"] .block { padding-left: 0; }
+/* undo the on-screen "focused" look if Ctrl+P is pressed while typing */
+.block:focus-within, .part:focus-within {
+  border: none; box-shadow: none; background: none;
+}
+.block-header { display: block; margin: 0; }
+.block-header .label {
+  position: absolute; left: 0; top: 0;
+  display: block; min-width: 0; height: auto; padding: 0;
+  border-radius: 0; background: none; color: #000;
+  font-size: 16px; font-weight: 700; line-height: 1.5;
+}
+.marks-print {
+  display: block; float: right; margin: 0 0 4px 14px;
+  font-size: 13px; font-weight: 600;
+}
+.marks-print:empty { display: none; }
+
+/* ---- content parts (text + equations) ---- */
+.parts { display: block; }
+.part {
+  display: block;
+  border: none; border-radius: 0; background: none;
+  padding: 0; margin: 0;
+}
+.text-print {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  margin: 0 0 6px;
+}
+.text-print:empty { display: none; }
+
+.preview { border: none; padding: 0; margin: 0; font-size: 13.5px; overflow: visible; }
+.preview.empty, .preview:empty, .preview .placeholder { display: none; }
+.preview .katex-display { margin: 0.6em 0; }
+
+/* ---- MCQ ---- */
+.mcq-options { margin-top: 6px; gap: 4px 28px; }
+.mcq-options[data-long="1"] { grid-template-columns: 1fr; }
+.mcq-option {
+  border: none; background: transparent; padding: 2px 0;
+  align-items: baseline; gap: 6px;
+  break-inside: avoid;
+}
+.mcq-option.is-correct, .mcq-option:focus-within { border: none; background: transparent; }
+.mcq-option .letter { color: #000; }
+.opt-print { display: block; flex: 1; overflow-wrap: anywhere; }
+
+/* ---- images ---- */
+.image-figure { display: none; }
+.image-figure.has-image { display: flex; margin: 10px 0 0; break-inside: avoid; }
+.image-figure img { max-width: 100%; max-height: 300px; border: none; border-radius: 0; }
+.caption-print {
+  display: block; text-align: center;
+  font-size: 13px; font-style: italic; color: #444;
+}
+.caption-print:empty { display: none; }
+
+/* ---- graphs ---- */
+.plot-figure { margin: 10px 0 0; break-inside: avoid; page-break-inside: avoid; }
+.plot-svg svg { border-radius: 0; }
+.plot-caption-print {
+  display: block; text-align: center;
+  font-size: 13px; font-style: italic; color: #444;
+}
+.plot-caption-print:empty { display: none; }
+
+/* ---- print modes ---- */
+body[data-print="paper"] #answerKey,
+body[data-print="answers"] #answerKey { display: none; }
+
+body[data-print="answers"] .mcq-option.is-correct { font-weight: 700; background: transparent; }
+body[data-print="answers"] .mcq-option.is-correct .opt-print::after { content: "  \2713"; }
+
+body[data-print="key"] #questions { display: none; }
+body[data-print="key"] #answerKey { display: block; }
+#answerKey h2 { text-align: center; font-size: 20px; margin: 0 0 14px; }
+.key-grid .key-item { break-inside: avoid; }
