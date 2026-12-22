@@ -164,17 +164,24 @@ function splitTop(s) {
   return parts;
 }
 
-// Pulls out top-level "(a, b)" groups; everything else becomes `rest`
-function extractGroups(str) {
+// Pulls out top-level "(a, b)" points; everything else becomes `rest`.
+// Brackets that are not a pair (like "(v)" in a label or "(2+1)" as a radius) stay in `rest`,
+// and after `max` points the remainder is kept untouched (so a label may contain "(2, 3)").
+function extractGroups(str, max = Infinity) {
   const groups = [];
   let rest = '', depth = 0, start = 0;
   for (let i = 0; i < str.length; i++) {
     const c = str[i];
+    if (depth === 0 && groups.length >= max) { rest += str.slice(i); break; }
     if (c === '(') { if (depth === 0) start = i + 1; depth++; }
     else if (c === ')') {
       depth--;
       if (depth < 0) throw new Error('Unbalanced )');
-      if (depth === 0) groups.push(splitTop(str.slice(start, i)));
+      if (depth === 0) {
+        const parts = splitTop(str.slice(start, i));
+        if (parts.length === 2) groups.push(parts);
+        else rest += str.slice(start - 1, i + 1);      // not a point: plain text / expression
+      }
     } else if (depth === 0) rest += c;
   }
   if (depth !== 0) throw new Error('Missing )');
@@ -204,7 +211,7 @@ function parseShape(kw, body, base) {
     return { ...base, kind: 'shade', f: compileExpr(parts[0]), a, b };
   }
 
-  const { groups, rest } = extractGroups(body);
+  const { groups, rest } = extractGroups(body, kw === 'point' || kw === 'text' ? 1 : Infinity);
   const pts = groups.map(toPoint);
   const label = rest.replace(/->|→|\bto\b/gi, '').trim().replace(/^["']|["']$/g, '');
 

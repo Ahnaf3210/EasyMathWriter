@@ -523,8 +523,8 @@ function renderMathPart(part) {
 function richTextHTML(src) {
   const text = String(src || '').replace(/\\\$/g, '\u0001');
   const fmt = (t) => escHTML(t)
-    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<i>$2</i>')
+    .replace(/\*\*([^\s*](?:.*?[^\s*])?)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?!\*)/g, '$1<i>$2</i>')
     .replace(/\u0001/g, '$');
   const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
   let out = '', last = 0, m;
@@ -634,7 +634,7 @@ function plotEditorHTML() {
           <input type="number" step="any" data-plot="ymax" />
         </label>
         <label><input type="checkbox" data-plot="grid" /> Grid</label>
-        <label><input type="checkbox" data-plot="equal" /> 1:1 scale</label>
+        <label title="Same unit length on both axes, so circles stay round"><input type="checkbox" data-plot="equal" /> 1:1 scale</label>
         <label>Size
           <select data-plot="size">
             <option value="320">Small</option>
@@ -662,6 +662,8 @@ circle (0,0) 3           circle with radius 3
 shade x^2/4, 0, 3        shade the area under a curve from 0 to 3
 text (1,1) your words    text label
 # comment                ignored
+
+Tip: circles look like ovals unless "1:1 scale" is ticked.
 
 Options after a "|":  red   #2563eb   dashed   labels (names polygon corners A, B, C)
 Example:  y = cos(x) | red dashed</pre>
@@ -1246,17 +1248,23 @@ function serializeDocument() {
 
 function loadDocument(data) {
   restoring = true;
-  $('questions').innerHTML = '';
-  $('docTitle').value = data.title || '';
-  $('docSubtitle').value = data.subtitle || '';
-  if (data.numberingMode) $('numberingMode').value = data.numberingMode;
+  try {
+    $('questions').innerHTML = '';
+    $('docTitle').value = data.title || '';
+    $('docSubtitle').value = data.subtitle || '';
+    if (data.numberingMode) $('numberingMode').value = data.numberingMode;
 
-  if (Array.isArray(data.blocks)) {
-    data.blocks.forEach(b => createBlock(b.type || 'q', b));
+    if (Array.isArray(data.blocks)) {
+      data.blocks.forEach((b) => {
+        try { createBlock(b.type || 'q', b); }
+        catch (err) { console.error('Skipped a block that could not be loaded:', err); }
+      });
+    }
+    renumberAll();
+    updateTotalMarks();
+  } finally {
+    restoring = false;      // even if something above throws, history keeps working
   }
-  renumberAll();
-  updateTotalMarks();
-  restoring = false;
 }
 
 function scheduleSave() {
@@ -1304,6 +1312,8 @@ function clearAll() {
     updateEmptyState();
     updateTotalMarks();
     scheduleSave();
+    clearTimeout(historyTimer);
+    pushHistory(true);      // Clear is undoable on purpose: Ctrl+Z brings the document back
   }
 }
 
@@ -1314,7 +1324,7 @@ function exportJSON() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = ($('docTitle').value.trim() || 'math_document') + '.json';
+  a.download = (($('docTitle').value.trim() || 'math_document').replace(/[\\/:*?"<>|]+/g, '_')) + '.json';
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -1350,7 +1360,17 @@ function pushHistory(force = false) {
   updateUndoRedoButtons();
 }
 
+// Before stepping through history: record any edit still waiting in the 500 ms debounce
+// (otherwise a quick Ctrl+Z would skip it) and let go of the focused field, since every
+// block is rebuilt from JSON and the old elements disappear.
+function settleBeforeHistory() {
+  clearTimeout(historyTimer);
+  pushHistory();
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+}
+
 function undo() {
+  settleBeforeHistory();
   if (docHistory.index > 0) {
     docHistory.index--;
     loadDocument(JSON.parse(docHistory.stack[docHistory.index]));
@@ -1360,6 +1380,8 @@ function undo() {
 }
 
 function redo() {
+  clearTimeout(historyTimer);
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   if (docHistory.index < docHistory.stack.length - 1) {
     docHistory.index++;
     loadDocument(JSON.parse(docHistory.stack[docHistory.index]));
@@ -1384,7 +1406,7 @@ function bindKeyboardShortcuts() {
       redo();
       e.preventDefault();
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
-      const activeBlock = document.activeElement.closest('.block');
+      const activeBlock = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.block') : null;
       if (activeBlock) {
         e.preventDefault();
         const data = serializeBlock(activeBlock);
@@ -1411,12 +1433,26 @@ function bindPreview() {
   $('pvFit').addEventListener('click', () => { pv.fit = true; applyPreviewScale(); });
   window.addEventListener('resize', () => { if (!$('previewModal').hidden && pv.fit) applyPreviewScale(); });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('previewModal').hidden) closePreview();
+    if ($('previewModal').hidden) return;
+    if (e.key === 'Escape') closePreview();
+    if (e.key === 'Tab') {                                  // keep Tab inside the dialog
+      const f = [...$('previewModal').querySelectorAll('button, select')].filter(el => !el.disabled && el.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!$('previewModal').contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    }
   });
 }
 
+let pvOpener = null;
+const PV_BEHIND = '.app-header, .toolbar, main';
+
 function openPreview() {
   const modal = $('previewModal');
+  pvOpener = document.activeElement;
+  document.querySelectorAll(PV_BEHIND).forEach(el => { el.inert = true; });   // keeps focus inside the dialog
   modal.hidden = false;
   document.body.classList.add('modal-open');
   $('pvMode').value = $('printMode').value;
@@ -1429,7 +1465,10 @@ function closePreview() {
   const modal = $('previewModal');
   if (modal.hidden) return;
   modal.hidden = true;
+  document.querySelectorAll(PV_BEHIND).forEach(el => { el.inert = false; });
   document.body.classList.remove('modal-open');
+  if (pvOpener && pvOpener.isConnected && typeof pvOpener.focus === 'function') pvOpener.focus();
+  pvOpener = null;
   $('pvFrame').removeAttribute('srcdoc');
 }
 
@@ -1456,14 +1495,21 @@ function buildPreviewHTML() {
 <div id="paper">${clone.outerHTML}</div></body></html>`;
 }
 
+let pvToken = 0;
 function renderPreview() {
   const frame = $('pvFrame');
+  const token = ++pvToken;                       // a newer render makes older ones stop
   $('pvInfo').textContent = 'Building preview…';
   frame.onload = async () => {
     const doc = frame.contentDocument;
     if (!doc || !doc.getElementById('paper')) return;
     try { await doc.fonts.ready; } catch (e) {}
-    await Promise.all([...doc.images].map(img => (img.complete ? 0 : new Promise(r => { img.onload = img.onerror = r; }))));
+    // wait for images, but never hang on a slow or broken one
+    await Promise.race([
+      Promise.all([...doc.images].map(img => (img.complete ? 0 : new Promise(r => { img.onload = img.onerror = r; })))),
+      new Promise(r => setTimeout(r, 5000))
+    ]);
+    if (token !== pvToken || $('previewModal').hidden) return;
     const pages = paginatePreview(doc);
     $('pvInfo').textContent = pages + (pages === 1 ? ' page' : ' pages');
     applyPreviewScale();
@@ -1487,22 +1533,23 @@ function paginatePreview(doc) {
   paper.style.height = '';
 
   const room = PV.H - 2 * PV.MY;
+  const top = (el) => el.getBoundingClientRect().top - paper.getBoundingClientRect().top;
   let bottom = PV.MY;
   items.forEach((el) => {
     if (!el.getClientRects().length) return;            // not shown in this print mode
-    const y = el.offsetTop, h = el.offsetHeight;
+    const y = top(el), h = el.offsetHeight;
     const k = Math.floor(y / PV.H);
     if (y + h > k * PV.H + PV.H - PV.MY + 0.5 && h <= room) {
       const target = (k + 1) * PV.H + PV.MY;
       let m = 0;
       for (let i = 0; i < 4; i++) {                     // adjacent margins collapse, so nudge until it lands
-        const diff = target - el.offsetTop;
+        const diff = target - top(el);
         if (Math.abs(diff) < 0.5) break;
         m += diff;
         el.style.marginTop = m + 'px';
       }
     }
-    bottom = el.offsetTop + el.offsetHeight;
+    bottom = top(el) + el.offsetHeight;
   });
 
   const pages = Math.max(1, Math.ceil((bottom + PV.MY) / PV.H));

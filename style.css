@@ -765,3 +765,17 @@ body.dark .block[data-type="note"] .type-tag { color: #e3b341; }
   .gh-btn { padding: 8px 10px; min-height: 40px; }
   .gh-btn span { display: none; }
 }
+
+/* ==== MCQ: say what a ticked answer does in the PDF (follows the print mode) ==== */
+.mcq-option.is-correct::after {
+  content: "✓ correct";
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ok);
+  white-space: nowrap;
+}
+body[data-print="paper"] .mcq-option.is-correct::after { content: "✓ correct · not shown in PDF"; color: var(--muted); font-weight: 500; }
+body[data-print="answers"] .mcq-option.is-correct::after { content: "✓ correct · marked in PDF"; }
+body[data-print="key"] .mcq-option.is-correct::after { content: "✓ correct · in answer key"; }
+@media (max-width: 640px) { .mcq-option.is-correct::after { content: "✓" !important; font-size: 14px; } }
