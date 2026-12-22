@@ -721,3 +721,47 @@ textarea.plot-src { font-family: Consolas, "Courier New", monospace; font-size: 
 
 /* print-only helpers are hidden on screen */
 .title-print, .subtitle-print, .opt-print, .caption-print { display: none; }
+
+/* ==== Left-aligned equations (screen, PDF and preview) ==== */
+.preview.align-left .katex-display,
+.preview.align-left .katex-display > .katex,
+.preview.align-left .katex-display > .katex > .katex-html {
+  text-align: left !important;
+}
+
+/* ==== Normal writing: text with maths inside, notes ==== */
+.text-preview {
+  margin-top: 8px;
+  padding: 8px 4px 2px;
+  border-top: 1px dashed var(--border-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.text-preview .katex-display { margin: 0.5em 0; }
+.block[data-type="note"] .marks-wrap { display: none; }
+.block[data-type="note"] .type-tag { color: #9a6700; }
+body.dark .block[data-type="note"] .type-tag { color: #e3b341; }
+
+/* ==== GitHub link ==== */
+.gh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.gh-btn:hover { background: var(--hover); border-color: var(--accent); }
+.gh-btn svg { flex: none; }
+@media (max-width: 640px) {
+  .gh-btn { padding: 8px 10px; min-height: 40px; }
+  .gh-btn span { display: none; }
+}

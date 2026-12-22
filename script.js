@@ -116,7 +116,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 // Add a block because the person clicked a button: scroll to it and start typing
 function userAdd(kind) {
-  const block = kind === 'mcq' ? addMCQ() : addQuestion();
+  const block = kind === 'mcq' ? addMCQ() : kind === 'note' ? addNote() : addQuestion();
   block.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const ta = block.querySelector('.part-text textarea');
   if (ta && !window.matchMedia('(pointer: coarse)').matches) setTimeout(() => ta.focus({ preventScroll: true }), 60);
@@ -167,12 +167,14 @@ const escHTML = (t) => String(t).replace(/[&<>"']/g, c =>
 
 function buildAnswerKey() {
   const items = [];
-  document.querySelectorAll('#questions .block').forEach((b, i) => {
+  let qNum = 0;
+  document.querySelectorAll('#questions .block').forEach((b) => {
+    if (b.dataset.type !== 'note') qNum++;
     if (b.dataset.type !== 'mcq') return;
     const letters = [...b.querySelectorAll('.correct-toggle')]
       .map((t, j) => (t.classList.contains('on') ? 'ABCD'[j] : null))
       .filter(Boolean);
-    const label = b.querySelector('.label').textContent || `${i + 1}.`;
+    const label = b.querySelector('.label').textContent || `${qNum}.`;
     items.push(`<div class="key-item">${escHTML(label)} <b>${letters.join(', ') || '—'}</b></div>`);
   });
   const title = $('docTitle').value.trim();
@@ -215,6 +217,7 @@ function preparePrint() {
 // ============ Block creation ============
 function addQuestion(data = null, afterEl = null) { return createBlock('q', data, afterEl); }
 function addMCQ(data = null, afterEl = null) { return createBlock('mcq', data, afterEl); }
+function addNote(data = null, afterEl = null) { return createBlock('note', data, afterEl); }
 
 function paletteHTML() {
   const tabs = PALETTE_TABS
@@ -236,19 +239,18 @@ function paletteHTML() {
     </div>`;
 }
 
-const DEFAULT_PARTS = () => [
-  { type: 'text', value: '' },
-  { type: 'math', lines: [''], layout: 'align' }
-];
+const DEFAULT_PARTS = (type) => (type === 'note'
+  ? [{ type: 'text', value: '' }]
+  : [{ type: 'text', value: '' }, { type: 'math', lines: [''], layout: 'align' }]);
 
 // Old documents stored one text box and one equation per block.
-function normalizeParts(data) {
-  if (!data) return DEFAULT_PARTS();
+function normalizeParts(data, type) {
+  if (!data) return DEFAULT_PARTS(type);
   if (Array.isArray(data.parts)) return data.parts;
   const out = [];
   if (data.text) out.push({ type: 'text', value: data.text });
   if (data.latex) out.push({ type: 'math', lines: [data.latex], layout: 'align' });
-  return out.length ? out : DEFAULT_PARTS();
+  return out.length ? out : DEFAULT_PARTS(type);
 }
 
 function createBlock(type, data = null, afterEl = null) {
@@ -276,7 +278,7 @@ function createBlock(type, data = null, afterEl = null) {
     <div class="block-header">
       <span class="drag-handle" title="Drag to reorder">⠿</span>
       <span class="label"></span>
-      <span class="type-tag no-print">${isMCQ ? 'MCQ' : 'Question'}</span>
+      <span class="type-tag no-print">${isMCQ ? 'MCQ' : type === 'note' ? 'Notes' : 'Question'}</span>
       <span class="spacer"></span>
       <label class="marks-wrap">Marks
         <input type="number" class="marks" min="0" step="0.5" placeholder="0" />
@@ -339,7 +341,7 @@ function createBlock(type, data = null, afterEl = null) {
     if (data.image) setBlockImage(block, data.image.src, data.image.caption);
     if (data.plot) setBlockPlot(block, data.plot);
   }
-  normalizeParts(data).forEach(p => addPart(block, p));
+  normalizeParts(data, type).forEach(p => addPart(block, p));
   syncTextPrint(block);
   syncMarksPrint(block);
 
@@ -388,8 +390,23 @@ function addPart(block, spec, afterPart = null) {
   } else {
     el.className = 'part part-text';
     el.innerHTML = `
-      <div class="part-bar no-print"><span class="part-tag">Text</span>${PART_BTNS}</div>
-      <textarea rows="2" placeholder="Write text here…"></textarea>
+      <div class="part-bar no-print">
+        <span class="part-tag">Text</span>
+        <select class="layout-select" data-tstyle title="Text style">
+          <option value="p">Paragraph</option>
+          <option value="h1">Heading</option>
+          <option value="h2">Subheading</option>
+          <option value="remark">Remark (italic)</option>
+        </select>
+        <select class="layout-select" data-talign title="Alignment">
+          <option value="left">Left</option>
+          <option value="center">Centered</option>
+          <option value="justify">Justified</option>
+        </select>
+        ${PART_BTNS}
+      </div>
+      <textarea rows="2" placeholder="Write here. Put math inside a sentence like $x^2 + 1$. Use **bold** and *italic*."></textarea>
+      <div class="text-preview no-print" hidden></div>
       <div class="text-print"></div>`;
   }
 
@@ -403,7 +420,8 @@ function addPart(block, spec, afterPart = null) {
   } else {
     const ta = el.querySelector('textarea');
     ta.value = spec.value || '';
-    el.querySelector('.text-print').textContent = ta.value;
+    setTextFormat(el, spec.style, spec.align);
+    renderTextPart(el);
     autoGrow(ta);
   }
   return el;
@@ -494,15 +512,52 @@ function renderMathPart(part) {
   const latex = buildMathLatex(lines, layout);
   const prev = part.querySelector('.preview');
   prev.classList.toggle('empty', !latex);
+  prev.classList.toggle('align-left', layout === 'left');
   prev.innerHTML = latex
     ? (window.katex ? katex.renderToString(latex, { displayMode: true, throwOnError: false }) : escHTML(latex))
     : '<span class="placeholder">— equation preview —</span>';
 }
 
+// Normal writing with maths inside it: $x^2$ inline, $$ ... $$ on its own line,
+// **bold**, *italic*, and \$ for a real dollar sign.
+function richTextHTML(src) {
+  const text = String(src || '').replace(/\\\$/g, '\u0001');
+  const fmt = (t) => escHTML(t)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<i>$2</i>')
+    .replace(/\u0001/g, '$');
+  const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(text))) {
+    out += fmt(text.slice(last, m.index));
+    const tex = (m[1] !== undefined ? m[1] : m[2]).replace(/\u0001/g, '\\$');
+    out += window.katex
+      ? katex.renderToString(tex, { displayMode: m[1] !== undefined, throwOnError: false })
+      : escHTML(tex);
+    last = re.lastIndex;
+  }
+  return out + fmt(text.slice(last));
+}
+
+function setTextFormat(part, style, align) {
+  part.dataset.style = ['p', 'h1', 'h2', 'remark'].includes(style) ? style : 'p';
+  part.dataset.align = ['left', 'center', 'justify'].includes(align) ? align : 'left';
+  part.querySelector('[data-tstyle]').value = part.dataset.style;
+  part.querySelector('[data-talign]').value = part.dataset.align;
+}
+
+function renderTextPart(part) {
+  const v = part.querySelector('textarea').value;
+  const html = richTextHTML(v);
+  part.querySelector('.text-print').innerHTML = html;
+  const pr = part.querySelector('.text-preview');
+  const rich = /[$*]/.test(v);
+  pr.hidden = !rich;
+  pr.innerHTML = rich ? html : '';
+}
+
 function syncTextPrint(block) {
-  block.querySelectorAll('.part-text').forEach((p) => {
-    p.querySelector('.text-print').textContent = p.querySelector('textarea').value;
-  });
+  block.querySelectorAll('.part-text').forEach(renderTextPart);
 }
 
 function syncMarksPrint(block) {
@@ -901,9 +956,13 @@ function bindBlockEvents() {
     if (e.target.tagName === 'TEXTAREA') {
       const part = e.target.closest('.part-text');
       if (part) {
-        part.querySelector('.text-print').textContent = e.target.value;
+        renderTextPart(part);
         autoGrow(e.target);
       }
+      scheduleSave();
+    } else if (e.target.matches && e.target.matches('[data-tstyle], [data-talign]')) {
+      const part = e.target.closest('.part-text');
+      setTextFormat(part, part.querySelector('[data-tstyle]').value, part.querySelector('[data-talign]').value);
       scheduleSave();
     } else if (e.target.matches && e.target.matches('[data-layout]')) {
       renderMathPart(e.target.closest('.part-math'));
@@ -1101,8 +1160,11 @@ function renumberAll() {
   const mode = $('numberingMode').value;
   document.body.dataset.numbering = mode;
 
-  blocks.forEach((block, index) => {
+  let n = 0;
+  blocks.forEach((block) => {
     const labelEl = block.querySelector('.label');
+    if (block.dataset.type === 'note') { labelEl.textContent = ''; return; }   // free writing: no number
+    const index = n++;
     if (mode === 'none') {
       labelEl.textContent = '';
       return;
@@ -1136,7 +1198,7 @@ function toAlpha(num) {
 
 function updateTotalMarks() {
   let total = 0;
-  document.querySelectorAll('#questions .marks').forEach(input => {
+  document.querySelectorAll('#questions .block:not([data-type="note"]) .marks').forEach(input => {
     const val = parseFloat(input.value);
     if (!isNaN(val)) total += val;
   });
@@ -1151,7 +1213,7 @@ function serializeBlock(block) {
     type: block.dataset.type,
     parts: [...block.querySelectorAll('.parts > .part')].map((p) => p.classList.contains('part-math')
       ? { type: 'math', layout: p.querySelector('[data-layout]').value, lines: [...p.querySelectorAll('math-field')].map(getLatex) }
-      : { type: 'text', value: p.querySelector('textarea').value }),
+      : { type: 'text', value: p.querySelector('textarea').value, style: p.dataset.style || 'p', align: p.dataset.align || 'left' }),
     marks: block.querySelector('.marks').value
   };
 
@@ -1414,7 +1476,13 @@ function renderPreview() {
 function paginatePreview(doc) {
   const paper = doc.getElementById('paper');
   paper.querySelectorAll('.pv-band, .pv-label').forEach(n => n.remove());
-  const items = [...doc.querySelectorAll('#app > .doc-header, #questions > .block, #answerKey')];
+  const items = [...doc.querySelectorAll([
+    '#app > .doc-header',
+    '#questions > .block:not([data-type="note"])',
+    '#questions > .block[data-type="note"] > .parts > .part',     // notes can run over several pages
+    '#questions > .block[data-type="note"] > .image-figure.has-image',
+    '#questions > .block[data-type="note"] > .plot-figure',
+    '#answerKey'].join(','))];
   items.forEach(el => { el.style.marginTop = ''; });
   paper.style.height = '';
 
