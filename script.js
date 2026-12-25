@@ -74,10 +74,17 @@ const PALETTE_TABS = [
   ['sets', 'Sets'], ['matrices', 'Matrices'], ['geometry', 'Geometry']
 ];
 
+const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || '');
+const MOD = IS_MAC ? '⌘' : 'Ctrl';
+const ALT = IS_MAC ? '⌥' : 'Alt';
+
 const getLatex = (mf) => (typeof mf.getValue === 'function' ? mf.getValue('latex') : (mf.value || ''));
 
 // ============ Init ============
 window.addEventListener('DOMContentLoaded', () => {
+  setLang(detectLang());           // before any block is built, so labels start in the right language
+  buildLangSelect();
+  refreshDynamicLabels();
   initTheme();
   if (!loadFromStorage()) addQuestion();
 
@@ -95,6 +102,10 @@ window.addEventListener('DOMContentLoaded', () => {
   $('printMode').addEventListener('change', applyPrintMode);
   $('btnUndo').addEventListener('click', undo);
   $('btnRedo').addEventListener('click', redo);
+  $('langSelect').addEventListener('change', (e) => changeLanguage(e.target.value));
+  $('btnShortcuts').addEventListener('click', openShortcuts);
+  $('scClose').addEventListener('click', closeShortcuts);
+  $('shortcutsModal').addEventListener('click', (e) => { if (e.target === $('shortcutsModal')) closeShortcuts(); });
 
   ['docTitle', 'docSubtitle'].forEach(id => $(id).addEventListener('input', scheduleSave));
 
@@ -115,8 +126,8 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 // Add a block because the person clicked a button: scroll to it and start typing
-function userAdd(kind) {
-  const block = kind === 'mcq' ? addMCQ() : kind === 'note' ? addNote() : addQuestion();
+function userAdd(kind, afterEl = null) {
+  const block = kind === 'mcq' ? addMCQ(null, afterEl) : kind === 'note' ? addNote(null, afterEl) : addQuestion(null, afterEl);
   block.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const ta = block.querySelector('.part-text textarea');
   if (ta && !window.matchMedia('(pointer: coarse)').matches) setTimeout(() => ta.focus({ preventScroll: true }), 60);
@@ -162,8 +173,9 @@ function applyPrintMode() {
   document.body.dataset.print = $('printMode').value;
 }
 
-const escHTML = (t) => String(t).replace(/[&<>"']/g, c =>
+const escHTML = (x) => String(x).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tt = (key, params) => escHTML(t(key, params));      // translated + safe inside HTML
 
 function buildAnswerKey() {
   const items = [];
@@ -179,10 +191,10 @@ function buildAnswerKey() {
   });
   const title = $('docTitle').value.trim();
   $('answerKey').innerHTML =
-    `<h2>Answer Key${title ? ' — ' + escHTML(title) : ''}</h2>` +
+    `<h2>${tt('key.title')}${title ? ' — ' + escHTML(title) : ''}</h2>` +
     (items.length
       ? `<div class="key-grid">${items.join('')}</div>`
-      : '<p style="text-align:center">No MCQ answers have been marked yet.</p>');
+      : `<p style="text-align:center">${tt('key.none')}</p>`);
 }
 
 // Copies every editable <input>/<textarea> value into a plain-text mirror,
@@ -221,8 +233,8 @@ function addNote(data = null, afterEl = null) { return createBlock('note', data,
 
 function paletteHTML() {
   const tabs = PALETTE_TABS
-    .map(([key, label], i) =>
-      `<button type="button" data-tab="${key}"${i === 0 ? ' class="active"' : ''}>${label}</button>`)
+    .map(([key], i) =>
+      `<button type="button" data-tab="${key}"${i === 0 ? ' class="active"' : ''}>${tt('pal.' + key)}</button>`)
     .join('');
   const panels = PALETTE_TABS
     .map(([key], i) => {
@@ -267,33 +279,33 @@ function createBlock(type, data = null, afterEl = null) {
       ['A', 'B', 'C', 'D'].map((L, i) => `
         <label class="mcq-option">
           <span class="letter">${L}.</span>
-          <input type="text" data-opt="${i}" placeholder="Option ${L}" />
+          <input type="text" data-opt="${i}" placeholder="${tt('mcq.opt', { L })}" />
           <span class="opt-print"></span>
-          <span class="correct-toggle" data-correct="${i}" title="Mark as correct">★</span>
+          <span class="correct-toggle" data-correct="${i}" title="${tt('mcq.correct')}">★</span>
         </label>`).join('') +
       `</div>`
     : '';
 
   block.innerHTML = `
     <div class="block-header">
-      <span class="drag-handle" title="Drag to reorder">⠿</span>
+      <span class="drag-handle" title="${tt('blk.drag')}">⠿</span>
       <span class="label"></span>
-      <span class="type-tag no-print">${isMCQ ? 'MCQ' : type === 'note' ? 'Notes' : 'Question'}</span>
+      <span class="type-tag no-print">${tt(isMCQ ? 'add.mcq' : type === 'note' ? 'add.notes' : 'add.question')}</span>
       <span class="spacer"></span>
-      <label class="marks-wrap">Marks
+      <label class="marks-wrap">${tt('blk.marks')}
         <input type="number" class="marks" min="0" step="0.5" placeholder="0" />
       </label>
       <span class="marks-print"></span>
       <span class="header-btns no-print">
-        <button type="button" data-action="up" title="Move up" aria-label="Move up">↑</button>
-        <button type="button" data-action="down" title="Move down" aria-label="Move down">↓</button>
-        <button type="button" data-action="duplicate" title="Duplicate (Ctrl+D)" aria-label="Duplicate">⧉</button>
-        <button type="button" data-action="delete" class="danger" title="Delete" aria-label="Delete">🗑</button>
+        <button type="button" data-action="up" title="${tt('blk.up')} (${ALT}+↑)" aria-label="${tt('blk.up')}">↑</button>
+        <button type="button" data-action="down" title="${tt('blk.down')} (${ALT}+↓)" aria-label="${tt('blk.down')}">↓</button>
+        <button type="button" data-action="duplicate" title="${tt('blk.dup')} (${MOD}+D)" aria-label="${tt('blk.dup')}">⧉</button>
+        <button type="button" data-action="delete" class="danger" title="${tt('blk.del')} (${ALT}+Del)" aria-label="${tt('blk.del')}">🗑</button>
       </span>
     </div>
 
     <details class="palette-wrap no-print">
-      <summary>Σ Math symbols</summary>
+      <summary>Σ ${tt('sym')}</summary>
       ${paletteHTML()}
     </details>
 
@@ -301,20 +313,20 @@ function createBlock(type, data = null, afterEl = null) {
     ${optionsHTML}
 
     <div class="block-tools no-print">
-      <button type="button" class="chip" data-add-part="text" title="Add a paragraph of text">＋ Text</button>
-      <button type="button" class="chip" data-add-part="math" title="Add an equation (can have several lines)">＋ Equation</button>
-      <label class="chip" title="Add an image">
-        🖼️ Image
+      <button type="button" class="chip" data-add-part="text" title="${tt('chip.text.tip')} (${ALT}+T)">＋ ${tt('part.text')}</button>
+      <button type="button" class="chip" data-add-part="math" title="${tt('chip.math.tip')} (${ALT}+E)">＋ ${tt('part.math')}</button>
+      <label class="chip" title="${tt('chip.image.tip')}">
+        🖼️ ${tt('chip.image')}
         <input type="file" accept="image/*" data-image-input />
       </label>
-      <button type="button" class="chip" data-plot-action="add" title="Plot a function or draw vectors / geometry">📈 Graph</button>
+      <button type="button" class="chip" data-plot-action="add" title="${tt('chip.graph.tip')}">📈 ${tt('chip.graph')}</button>
     </div>
 
     <figure class="image-figure">
-      <img alt="Diagram" />
-      <input type="text" class="caption no-print" placeholder="Add a caption (optional)" />
+      <img alt="${tt('img.alt')}" />
+      <input type="text" class="caption no-print" placeholder="${tt('img.caption')}" />
       <figcaption class="caption-print"></figcaption>
-      <button type="button" class="remove-image no-print">Remove</button>
+      <button type="button" class="remove-image no-print">${tt('part.remove')}</button>
     </figure>
 
     ${plotEditorHTML()}
@@ -352,11 +364,11 @@ function createBlock(type, data = null, afterEl = null) {
 }
 
 // ============ Content parts: text and (multi-line) equations ============
-const PART_BTNS = `
+const partBtns = () => `
   <span class="part-btns">
-    <button type="button" data-part-action="up" title="Move up" aria-label="Move up">↑</button>
-    <button type="button" data-part-action="down" title="Move down" aria-label="Move down">↓</button>
-    <button type="button" data-part-action="delete" class="danger" title="Remove" aria-label="Remove">✕</button>
+    <button type="button" data-part-action="up" title="${tt('blk.up')}" aria-label="${tt('blk.up')}">↑</button>
+    <button type="button" data-part-action="down" title="${tt('blk.down')}" aria-label="${tt('blk.down')}">↓</button>
+    <button type="button" data-part-action="delete" class="danger" title="${tt('part.remove')}" aria-label="${tt('part.remove')}">✕</button>
   </span>`;
 
 function autoGrow(ta) {
@@ -373,39 +385,39 @@ function addPart(block, spec, afterPart = null) {
     el.className = 'part part-math';
     el.innerHTML = `
       <div class="part-bar no-print">
-        <span class="part-tag">Equation</span>
-        <select class="layout-select" data-layout title="How the lines line up">
-          <option value="align">Align at =</option>
-          <option value="center">Centered</option>
-          <option value="left">Left-aligned</option>
+        <span class="part-tag">${tt('part.math')}</span>
+        <select class="layout-select" data-layout title="${tt('lay.title')}">
+          <option value="align">${tt('lay.align')}</option>
+          <option value="center">${tt('al.center')}</option>
+          <option value="left">${tt('lay.left')}</option>
         </select>
-        ${PART_BTNS}
+        ${partBtns()}
       </div>
       <div class="eq-lines"></div>
       <div class="eq-foot no-print">
-        <button type="button" data-part-action="add-line">＋ Add line</button>
-        <span class="hint">Press Enter for a new line</span>
+        <button type="button" data-part-action="add-line">＋ ${tt('eq.addline')}</button>
+        <span class="hint">${tt('eq.hint')}</span>
       </div>
       <div class="preview"></div>`;
   } else {
     el.className = 'part part-text';
     el.innerHTML = `
       <div class="part-bar no-print">
-        <span class="part-tag">Text</span>
-        <select class="layout-select" data-tstyle title="Text style">
-          <option value="p">Paragraph</option>
-          <option value="h1">Heading</option>
-          <option value="h2">Subheading</option>
-          <option value="remark">Remark (italic)</option>
+        <span class="part-tag">${tt('part.text')}</span>
+        <select class="layout-select" data-tstyle title="${tt('ts.title')}">
+          <option value="p">${tt('ts.p')}</option>
+          <option value="h1">${tt('ts.h1')}</option>
+          <option value="h2">${tt('ts.h2')}</option>
+          <option value="remark">${tt('ts.remark')}</option>
         </select>
-        <select class="layout-select" data-talign title="Alignment">
-          <option value="left">Left</option>
-          <option value="center">Centered</option>
-          <option value="justify">Justified</option>
+        <select class="layout-select" data-talign title="${tt('al.title')}">
+          <option value="left">${tt('al.left')}</option>
+          <option value="center">${tt('al.center')}</option>
+          <option value="justify">${tt('al.justify')}</option>
         </select>
-        ${PART_BTNS}
+        ${partBtns()}
       </div>
-      <textarea rows="2" placeholder="Write here. Put math inside a sentence like $x^2 + 1$. Use **bold** and *italic*."></textarea>
+      <textarea rows="2" placeholder="${tt('text.ph')}"></textarea>
       <div class="text-preview no-print" hidden></div>
       <div class="text-print"></div>`;
   }
@@ -432,7 +444,7 @@ function addEqLine(part, latex = '', afterLine = null) {
   const row = document.createElement('div');
   row.className = 'eq-line';
   row.innerHTML = `<math-field></math-field>
-    <button type="button" class="eq-del no-print" data-part-action="del-line" title="Remove this line" aria-label="Remove line">✕</button>`;
+    <button type="button" class="eq-del no-print" data-part-action="del-line" title="${tt('eq.delline')}" aria-label="${tt('eq.delline')}">✕</button>`;
   if (afterLine && afterLine.parentNode === box) afterLine.after(row); else box.appendChild(row);
 
   const mf = row.querySelector('math-field');
@@ -442,8 +454,11 @@ function addEqLine(part, latex = '', afterLine = null) {
   // arrow up / down at the edge of a line moves to the neighbouring line
   mf.addEventListener('move-out', (ev) => {
     const dir = ev.detail && ev.detail.direction;
-    const sib = dir === 'upward' ? row.previousElementSibling : dir === 'downward' ? row.nextElementSibling : null;
-    if (sib && sib.querySelector('math-field')) { ev.preventDefault(); sib.querySelector('math-field').focus(); }
+    if (dir !== 'upward' && dir !== 'downward') return;
+    const d = dir === 'upward' ? -1 : 1;
+    const sib = d < 0 ? row.previousElementSibling : row.nextElementSibling;
+    const target = sib ? sib.querySelector('math-field') : neighborField(mf, d);   // next part / block if this was the last line
+    if (target) { ev.preventDefault(); focusField(target, d); }
   });
   return mf;
 }
@@ -563,7 +578,7 @@ function syncTextPrint(block) {
 function syncMarksPrint(block) {
   const v = parseFloat(block.querySelector('.marks').value);
   block.querySelector('.marks-print').textContent =
-    v > 0 ? `[${v} ${v === 1 ? 'mark' : 'marks'}]` : '';
+    v > 0 ? t(v === 1 ? 'marks.one' : 'marks.other', { n: v }) : '';
 }
 
 // ============ Images ============
@@ -605,68 +620,68 @@ function shrinkImage(dataUrl, type, done) {
 }
 
 // ============ Graph / function plotter ============
+// The syntax reference: code on the left (never translated), explanation on the right
+function plotHelpText() {
+  const rows = [
+    ['y = sin(x)', 'help.fn'], ['x = 2', 'help.vline'], ['point (1, 2) A', 'help.point'],
+    ['vec (0,0) (3,2) v', 'help.vec'], ['line (0,0) (3,4)', 'help.line'],
+    ['poly (0,0) (4,0) (0,3)', 'help.poly'], ['circle (0,0) 3', 'help.circle'],
+    ['shade x^2/4, 0, 3', 'help.shade'], ['text (1,1) your words', 'help.text'], ['# comment', 'help.comment']
+  ];
+  return rows.map(([code, key]) => escHTML(code.padEnd(26)) + tt(key)).join('\n') +
+    '\n\n' + tt('help.tip') + '\n\n' +
+    tt('help.opts') + '  red   #2563eb   dashed   labels (' + tt('help.labels') + ')\n' +
+    tt('help.example') + ':  y = cos(x) | red dashed';
+}
+
 function plotEditorHTML() {
   const insertBtns = PLOT_TEMPLATES
     .map(([label, line]) =>
-      `<button type="button" data-plot-insert="${line.replace(/"/g, '&quot;')}">${label}</button>`)
+      `<button type="button" data-plot-insert="${line.replace(/"/g, '&quot;')}">${label === 'f(x)' ? label : tt('tpl.' + label)}</button>`)
     .join('');
 
   return `
     <div class="plot-editor no-print">
       <div class="plot-head">
-        <strong>📈 Graph / diagram</strong>
+        <strong>📈 ${tt('plot.head')}</strong>
         <span>
-          <button type="button" data-plot-action="zoom-in" title="Zoom in (or pinch the graph)">🔍+</button>
-          <button type="button" data-plot-action="zoom-out" title="Zoom out (or pinch the graph)">🔍−</button>
-          <button type="button" data-plot-action="zoom-reset" title="Reset view (drag the graph to move it)">Reset</button>
-          <button type="button" data-plot-action="toggle" data-plot-toggle>Hide editor</button>
-          <button type="button" data-plot-action="remove" class="danger">Remove graph</button>
+          <button type="button" data-plot-action="zoom-in" title="${tt('plot.zin')}">🔍+</button>
+          <button type="button" data-plot-action="zoom-out" title="${tt('plot.zout')}">🔍−</button>
+          <button type="button" data-plot-action="zoom-reset" title="${tt('plot.reset.tip')}">${tt('plot.reset')}</button>
+          <button type="button" data-plot-action="toggle" data-plot-toggle>${tt('plot.hide')}</button>
+          <button type="button" data-plot-action="remove" class="danger">${tt('plot.remove')}</button>
         </span>
       </div>
 
       <div class="plot-ranges">
         <label>x
-          <input type="number" step="any" data-plot="xmin" /> to
+          <input type="number" step="any" data-plot="xmin" /> ${tt('plot.to')}
           <input type="number" step="any" data-plot="xmax" />
         </label>
         <label>y
-          <input type="number" step="any" data-plot="ymin" /> to
+          <input type="number" step="any" data-plot="ymin" /> ${tt('plot.to')}
           <input type="number" step="any" data-plot="ymax" />
         </label>
-        <label><input type="checkbox" data-plot="grid" /> Grid</label>
-        <label title="Same unit length on both axes, so circles stay round"><input type="checkbox" data-plot="equal" /> 1:1 scale</label>
-        <label>Size
+        <label><input type="checkbox" data-plot="grid" /> ${tt('plot.grid')}</label>
+        <label title="${tt('plot.equal.tip')}"><input type="checkbox" data-plot="equal" /> ${tt('plot.equal')}</label>
+        <label>${tt('plot.size')}
           <select data-plot="size">
-            <option value="320">Small</option>
-            <option value="480">Medium</option>
-            <option value="640">Large</option>
+            <option value="320">${tt('plot.small')}</option>
+            <option value="480">${tt('plot.medium')}</option>
+            <option value="640">${tt('plot.large')}</option>
           </select>
         </label>
       </div>
 
-      <div class="plot-insert">Add: ${insertBtns}</div>
+      <div class="plot-insert">${tt('plot.add')} ${insertBtns}</div>
 
       <textarea class="plot-src" data-plot="src" rows="5" spellcheck="false"
-        placeholder="One item per line, e.g.  y = sin(x)"></textarea>
+        placeholder="${tt('plot.ph')}"></textarea>
       <div class="plot-errors"></div>
 
       <details class="plot-help">
-        <summary>Syntax help</summary>
-<pre>y = sin(x)               function (x^2, 2x+1, sqrt(x), abs(x), ln(x), pi, e ...)
-x = 2                    vertical line
-point (1, 2) A           labelled point
-vec (0,0) (3,2) v        vector (one point = drawn from the origin)
-line (0,0) (3,4)         segment (3+ points = polyline)
-poly (0,0) (4,0) (0,3)   polygon / triangle
-circle (0,0) 3           circle with radius 3
-shade x^2/4, 0, 3        shade the area under a curve from 0 to 3
-text (1,1) your words    text label
-# comment                ignored
-
-Tip: circles look like ovals unless "1:1 scale" is ticked.
-
-Options after a "|":  red   #2563eb   dashed   labels (names polygon corners A, B, C)
-Example:  y = cos(x) | red dashed</pre>
+        <summary>${tt('plot.help')}</summary>
+<pre>${plotHelpText()}</pre>
       </details>
     </div>
 
@@ -723,7 +738,7 @@ function refreshPlot(block) {
 
 function updatePlotToggle(block) {
   const btn = block.querySelector('[data-plot-toggle]');
-  if (btn) btn.textContent = block.classList.contains('plot-collapsed') ? 'Show editor' : 'Hide editor';
+  if (btn) btn.textContent = t(block.classList.contains('plot-collapsed') ? 'plot.show' : 'plot.hide');
 }
 
 function setBlockPlot(block, cfg) {
@@ -1305,7 +1320,7 @@ function loadFromStorage() {
 }
 
 function clearAll() {
-  if (confirm('Are you sure you want to clear the entire document?')) {
+  if (confirm(t('confirm.clear'))) {
     $('questions').innerHTML = '';
     $('docTitle').value = '';
     $('docSubtitle').value = '';
@@ -1340,7 +1355,7 @@ function importJSON(e) {
       pushHistory(true);
       scheduleSave();
     } catch (err) {
-      alert('Invalid JSON file format.');
+      alert(t('err.json'));
     }
   };
   reader.readAsText(file);
@@ -1396,24 +1411,264 @@ function updateUndoRedoButtons() {
 }
 
 // ============ Keyboard Shortcuts ============
+// ============ Language ============
+function buildLangSelect() {
+  const sel = $('langSelect');
+  sel.innerHTML = LANGS.map(([code, name]) => `<option value="${code}">${escHTML(name)}</option>`).join('');
+  sel.value = currentLang;
+}
+
+// Titles that mention a shortcut (they differ on Mac, so they are filled in here)
+function refreshDynamicLabels() {
+  $('btnUndo').title = `${t('undo')} (${MOD}+Z)`;
+  $('btnRedo').title = `${t('redo')} (${MOD}+Shift+Z)`;
+  $('btnTheme').title = `${t('theme')} (${ALT}+D)`;
+  $('btnShortcuts').title = `${t('sc.title')} (?)`;
+}
+
+// Switch language: texts of the page change at once, and every block is rebuilt
+// from its own data so the labels inside the blocks change too.
+function changeLanguage(code) {
+  const snapshot = serializeDocument();
+  setLang(code);
+  refreshDynamicLabels();
+  loadDocument(snapshot);
+  $('langSelect').value = currentLang;
+}
+
+// ============ Keyboard shortcuts dialog ============
+let scOpener = null;
+
+function shortcutsHTML() {
+  const kb = (...keys) => keys.map(k => `<kbd>${escHTML(k)}</kbd>`).join('<span class="plus">+</span>');
+  const or = (a, b) => `${a}<span class="or">/</span>${b}`;
+  const groups = [
+    ['sc.g.general', [
+      [or(kb(MOD, 'Z'), kb(MOD, 'Shift', 'Z')), `${t('undo')} / ${t('redo')}`],
+      [or(kb(ALT, 'Z'), kb(ALT, 'Shift', 'Z')), t('sc.undoany')],
+      [kb(MOD, 'S'), `${t('export')} (.json)`],
+      [kb(ALT, 'V'), t('sc.preview')],
+      [kb(ALT, 'D'), t('sc.dark')],
+      [or(kb('?'), kb(ALT, '/')), t('sc.help')],
+      [kb('Esc'), t('sc.esc')]
+    ]],
+    ['sc.g.blocks', [
+      [or(kb(MOD, 'Enter'), kb(ALT, 'Q')), t('sc.addq')],
+      [kb(ALT, 'M'), t('sc.addmcq')],
+      [kb(ALT, 'N'), t('sc.addnote')],
+      [kb(MOD, 'D'), t('sc.dup')],
+      [kb(ALT, 'Del'), t('sc.del')],
+      [or(kb(ALT, '↑'), kb(ALT, '↓')), t('sc.move')]
+    ]],
+    ['sc.g.writing', [
+      [kb(ALT, 'T'), t('sc.addtext')],
+      [kb(ALT, 'E'), t('sc.addeq')],
+      [kb('Enter'), t('sc.newline')],
+      [kb('Backspace'), t('sc.delline')],
+      [or(kb('↑'), kb('↓')), t('sc.nav')],
+      [kb('Enter'), t('sc.optnext')]
+    ]]
+  ];
+  const note = t('sc.note').replace(/Ctrl|Strg/g, MOD).replace(/Alt/g, ALT);
+  return groups.map(([title, rows]) =>
+    `<h3>${tt(title)}</h3><table>${rows.map(([keys, label]) =>
+      `<tr><td class="keys">${keys}</td><td>${escHTML(label)}</td></tr>`).join('')}</table>`
+  ).join('') + `<p class="sc-note">${escHTML(note)}</p>`;
+}
+
+function openShortcuts() {
+  if (!$('previewModal').hidden || !$('shortcutsModal').hidden) return;
+  scOpener = document.activeElement;
+  $('scBody').innerHTML = shortcutsHTML();
+  document.querySelectorAll(PV_BEHIND).forEach(el => { el.inert = true; });
+  $('shortcutsModal').hidden = false;
+  document.body.classList.add('modal-open');
+  $('scClose').focus();
+}
+
+function closeShortcuts() {
+  if ($('shortcutsModal').hidden) return;
+  $('shortcutsModal').hidden = true;
+  document.querySelectorAll(PV_BEHIND).forEach(el => { el.inert = false; });
+  document.body.classList.remove('modal-open');
+  if (scOpener && scOpener.isConnected && typeof scOpener.focus === 'function') scOpener.focus();
+  scOpener = null;
+}
+
+// ============ Keyboard ============
+let lastBlock = null;
+
+// true when a key press is going into a text box (so the browser's own undo / typing keys must win)
+function isTextEntry(el) {
+  if (!el || !el.tagName) return false;
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'MATH-FIELD' || el.isContentEditable) return true;
+  if (el.tagName === 'INPUT') return !['checkbox', 'radio', 'button', 'file', 'range', 'color', 'submit'].includes(el.type);
+  return false;
+}
+
+function currentBlock() {
+  const a = document.activeElement;
+  const b = a && a.closest ? a.closest('.block') : null;
+  if (b) return b;
+  return lastBlock && lastBlock.isConnected ? lastBlock : null;
+}
+
+function focusFirstField(block) {
+  const el = block && block.querySelector('.part-text textarea, .part-math math-field');
+  if (!el) return;
+  if (el.tagName === 'MATH-FIELD') focusLater(el); else el.focus({ preventScroll: true });
+}
+
+// next / previous writing field in the whole document (text boxes and equation lines)
+function neighborField(el, dir) {
+  const fields = [...$('questions').querySelectorAll('.part-text textarea, .part-math math-field')];
+  const i = fields.indexOf(el);
+  return i < 0 ? null : (fields[i + dir] || null);
+}
+
+function focusField(f, dir) {
+  if (f.tagName === 'MATH-FIELD') { focusLater(f, dir < 0); return; }
+  f.focus();
+  const p = dir < 0 ? f.value.length : 0;
+  try { f.setSelectionRange(p, p); } catch (e) {}
+  f.scrollIntoView({ block: 'nearest' });
+}
+
+function addPartByKey(kind) {
+  const block = currentBlock() || [...document.querySelectorAll('#questions .block')].pop();
+  if (!block) return;
+  const a = document.activeElement;
+  const after = a && a.closest ? a.closest('.part') : null;
+  const part = addPart(block, kind === 'math' ? { type: 'math', lines: [''], layout: 'align' } : { type: 'text', value: '' },
+    after && block.contains(after) ? after : null);
+  if (kind === 'math') focusLater(part.querySelector('math-field')); else part.querySelector('textarea').focus();
+  part.scrollIntoView({ block: 'nearest' });
+  scheduleSave();
+}
+
+function moveBlockByKey(dir) {
+  const block = currentBlock();
+  if (!block) return;
+  const a = document.activeElement;
+  const btn = block.querySelector(`[data-action="${dir < 0 ? 'up' : 'down'}"]`);
+  if (btn) btn.click();
+  if (a && a.isConnected && block.contains(a)) {                  // moving a block can drop focus
+    if (a.tagName === 'MATH-FIELD') focusLater(a); else a.focus({ preventScroll: true });
+  }
+  block.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function deleteBlockByKey() {
+  const block = currentBlock();
+  if (!block) return;
+  const next = block.nextElementSibling || block.previousElementSibling;
+  const btn = block.querySelector('[data-action="delete"]');
+  if (btn) btn.click();
+  lastBlock = null;
+  if (next && next.classList.contains('block')) focusFirstField(next);
+}
+
+function duplicateBlockByKey() {
+  const block = currentBlock();
+  if (!block) return false;
+  const copy = createBlock(block.dataset.type, serializeBlock(block), block);
+  copy.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  focusFirstField(copy);
+  return true;
+}
+
+function onGlobalKey(e) {
+  if (e.isComposing || e.keyCode === 229) return;                 // typing with an IME (Bengali, Hindi ...)
+  const code = e.code;                                            // layout independent: works with any keyboard language
+  const mod = e.ctrlKey || e.metaKey;
+
+  if (!$('shortcutsModal').hidden) { if (code === 'Escape') { e.preventDefault(); closeShortcuts(); } return; }
+  if (!$('previewModal').hidden) {
+    if (e.altKey && !mod && code === 'KeyV') { e.preventDefault(); closePreview(); }
+    return;                                                       // nothing else may change the page behind the preview
+  }
+  if (e.ctrlKey && e.altKey) return;                              // AltGr on many keyboards: that is how people type letters
+
+  const typing = isTextEntry(e.target);
+
+  if (mod && !e.altKey) {
+    switch (code) {
+      case 'KeyZ':
+        if (typing) return;                                       // let the field undo its own typing
+        e.preventDefault(); if (e.shiftKey) redo(); else undo(); return;
+      case 'KeyY':
+        if (typing) return;
+        e.preventDefault(); redo(); return;
+      case 'KeyS':
+        e.preventDefault(); exportJSON(); return;
+      case 'KeyD':
+        if (currentBlock()) { e.preventDefault(); duplicateBlockByKey(); }
+        return;
+      case 'Enter':
+        e.preventDefault(); userAdd('q', currentBlock()); return;
+    }
+    return;
+  }
+
+  if (e.altKey && !mod) {
+    switch (code) {
+      case 'KeyZ': e.preventDefault(); if (e.shiftKey) redo(); else undo(); return;
+      case 'KeyQ': e.preventDefault(); userAdd('q', currentBlock()); return;
+      case 'KeyM': e.preventDefault(); userAdd('mcq', currentBlock()); return;
+      case 'KeyN': e.preventDefault(); userAdd('note', currentBlock()); return;
+      case 'KeyT': e.preventDefault(); addPartByKey('text'); return;
+      case 'KeyE': e.preventDefault(); addPartByKey('math'); return;
+      case 'ArrowUp': e.preventDefault(); moveBlockByKey(-1); return;
+      case 'ArrowDown': e.preventDefault(); moveBlockByKey(1); return;
+      case 'Delete': e.preventDefault(); deleteBlockByKey(); return;
+      case 'KeyV': e.preventDefault(); openPreview(); return;
+      case 'KeyD': e.preventDefault(); toggleTheme(); return;
+      case 'Slash': e.preventDefault(); openShortcuts(); return;
+    }
+    return;
+  }
+
+  if (!mod && !e.altKey && !typing && e.key === '?') { e.preventDefault(); openShortcuts(); }
+}
+
 function bindKeyboardShortcuts() {
-  window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-      if (e.shiftKey) redo();
-      else undo();
+  const container = $('questions');
+  container.addEventListener('focusin', (e) => {
+    const b = e.target.closest && e.target.closest('.block');
+    if (b) lastBlock = b;
+  });
+  window.addEventListener('keydown', onGlobalKey);
+
+  // arrow keys hop between text boxes and equation lines; Enter walks through MCQ options
+  container.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const el = e.target;
+    if (el.tagName === 'TEXTAREA' && el.closest('.part-text')) {
+      const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+      const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+      const dir = e.key === 'ArrowUp' && atStart ? -1 : e.key === 'ArrowDown' && atEnd ? 1 : 0;
+      const f = dir ? neighborField(el, dir) : null;
+      if (f) { e.preventDefault(); focusField(f, dir); }
+    } else if (el.tagName === 'INPUT' && el.matches('[data-opt]') && e.key === 'Enter') {
       e.preventDefault();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-      redo();
-      e.preventDefault();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
-      const activeBlock = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.block') : null;
-      if (activeBlock) {
-        e.preventDefault();
-        const data = serializeBlock(activeBlock);
-        createBlock(activeBlock.dataset.type, data, activeBlock);
-      }
+      const opts = [...el.closest('.mcq-options').querySelectorAll('input[data-opt]')];
+      const next = opts[opts.indexOf(el) + 1];
+      if (next) next.focus();
     }
   });
+
+  // phones: keep the page scrollable above MathLive's on-screen keyboard
+  const vk = window.mathVirtualKeyboard;
+  if (vk && vk.addEventListener) {
+    vk.addEventListener('geometrychange', () => {
+      try {
+        const h = vk.visible ? vk.boundingRect.height : 0;
+        document.body.style.paddingBottom = h ? h + 'px' : '';
+        const a = document.activeElement;
+        if (h && a && a.tagName === 'MATH-FIELD') a.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch (err) {}
+    });
+  }
 }
 
 // ============ PDF preview ============
@@ -1499,7 +1754,7 @@ let pvToken = 0;
 function renderPreview() {
   const frame = $('pvFrame');
   const token = ++pvToken;                       // a newer render makes older ones stop
-  $('pvInfo').textContent = 'Building preview…';
+  $('pvInfo').textContent = t('pv.building');
   frame.onload = async () => {
     const doc = frame.contentDocument;
     if (!doc || !doc.getElementById('paper')) return;
@@ -1511,7 +1766,7 @@ function renderPreview() {
     ]);
     if (token !== pvToken || $('previewModal').hidden) return;
     const pages = paginatePreview(doc);
-    $('pvInfo').textContent = pages + (pages === 1 ? ' page' : ' pages');
+    $('pvInfo').textContent = t(pages === 1 ? 'pv.pages.one' : 'pv.pages.other', { n: pages });
     applyPreviewScale();
   };
   frame.srcdoc = buildPreviewHTML();
@@ -1564,7 +1819,7 @@ function paginatePreview(doc) {
     const label = doc.createElement('div');
     label.className = 'pv-label';
     label.style.top = (k * PV.H - 34) + 'px';
-    label.textContent = `Page ${k} of ${pages}`;
+    label.textContent = t('pv.pagelabel', { k, n: pages });
     paper.appendChild(label);
   }
   pv.height = pages * PV.H;

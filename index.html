@@ -21,80 +21,85 @@
 <body>
 
 <header class="app-header">
-  <h1><span class="logo">📐</span> Math Writer <span class="byline">by Ahnaf Hossain</span></h1>
+  <h1><span class="logo">📐</span> Math Writer <span class="byline"><span data-i18n="by">by</span> Ahnaf Hossain</span></h1>
   <div class="header-right">
-    <a class="gh-btn" href="https://github.com/Ahnaf3210/EasyMathWriter" target="_blank" rel="noopener noreferrer" title="View the source on GitHub">
+    <a class="gh-btn" href="https://github.com/Ahnaf3210/EasyMathWriter" target="_blank" rel="noopener noreferrer" title="View the source on GitHub" data-i18n-title="gh">
       <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       <span>GitHub</span>
     </a>
-    <span class="saved-badge" id="savedBadge">Saved</span>
-    <button id="btnTheme" class="icon-btn" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
+    <span class="saved-badge" id="savedBadge" data-i18n="saved">Saved</span>
+    <label class="lang-btn" title="Language" data-i18n-title="lang">
+      <span aria-hidden="true">🌐</span>
+      <select id="langSelect" aria-label="Language" data-i18n-aria="lang"></select>
+    </label>
+    <button id="btnShortcuts" class="icon-btn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" data-i18n-title="sc.title" data-i18n-aria="sc.title">⌨️</button>
+    <button id="btnTheme" class="icon-btn" title="Toggle dark mode" aria-label="Toggle dark mode" data-i18n-title="theme" data-i18n-aria="theme">🌙</button>
   </div>
 </header>
 
-<nav class="toolbar" aria-label="Editor toolbar">
+<nav class="toolbar" aria-label="Editor toolbar" data-i18n-aria="toolbar">
   <div class="tb-group">
-    <select id="numberingMode" title="Numbering style" aria-label="Numbering style">
+    <select id="numberingMode" title="Numbering style" aria-label="Numbering style" data-i18n-title="numbering" data-i18n-aria="numbering">
       <option value="numeric">1. 2. 3.</option>
       <option value="roman">i. ii. iii.</option>
       <option value="alpha">a) b) c)</option>
-      <option value="none">No numbers</option>
+      <option value="none" data-i18n="num.none">No numbers</option>
     </select>
   </div>
 
   <div class="tb-group">
-    <button id="btnAddQuestion" class="add" data-add="q">＋ Question</button>
-    <button id="btnAddMCQ" class="add" data-add="mcq">＋ MCQ</button>
-    <button id="btnAddNote" class="add" data-add="note" title="Free writing like a book page: headings, paragraphs with maths, no number">＋ Notes</button>
+    <button id="btnAddQuestion" class="add" data-add="q">＋ <span data-i18n="add.question">Question</span></button>
+    <button id="btnAddMCQ" class="add" data-add="mcq">＋ <span data-i18n="add.mcq">MCQ</span></button>
+    <button id="btnAddNote" class="add" data-add="note" title="Free writing like a book page: headings, paragraphs with maths, no number" data-i18n-title="add.notes.tip">＋ <span data-i18n="add.notes">Notes</span></button>
   </div>
 
   <div class="tb-group">
-    <button id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-    <button id="btnRedo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+    <button id="btnUndo" title="Undo" aria-label="Undo" data-i18n-aria="undo">↶</button>
+    <button id="btnRedo" title="Redo" aria-label="Redo" data-i18n-aria="redo">↷</button>
   </div>
 
   <div class="tb-group">
-    <button id="btnExport" title="Download this document as a .json file">⬇️ Export</button>
-    <button id="btnImport" title="Load a document from a .json file">⬆️ Import</button>
+    <button id="btnExport" title="Download this document as a .json file" data-i18n-title="export.tip">⬇️ <span data-i18n="export">Export</span></button>
+    <button id="btnImport" title="Load a document from a .json file" data-i18n-title="import.tip">⬆️ <span data-i18n="import">Import</span></button>
     <input type="file" id="importFile" accept=".json,application/json" hidden />
   </div>
 
-  <div class="tb-group solo"><button id="btnClear" class="danger">Clear</button></div>
+  <div class="tb-group solo"><button id="btnClear" class="danger" data-i18n="clear">Clear</button></div>
 
   <span class="tb-spacer"></span>
 
   <div class="tb-group cta">
-    <select id="printMode" title="What to print" aria-label="What to print">
-      <option value="paper">Question paper</option>
-      <option value="answers">With answers marked</option>
-      <option value="key">Answer key only</option>
+    <select id="printMode" title="What to print" aria-label="What to print" data-i18n-title="printmode" data-i18n-aria="printmode">
+      <option value="paper" data-i18n="pm.paper">Question paper</option>
+      <option value="answers" data-i18n="pm.answers">With answers marked</option>
+      <option value="key" data-i18n="pm.key">Answer key only</option>
     </select>
-    <button id="btnPreview" title="See how the PDF will look">👁️ Preview</button>
-    <button id="btnPrint" class="primary" title="Tip: in the print dialog choose &quot;Save as PDF&quot; and turn OFF &quot;Headers and footers&quot;">🖨️ Save as PDF</button>
+    <button id="btnPreview" title="See how the PDF will look" data-i18n-title="preview.tip">👁️ <span data-i18n="preview">Preview</span></button>
+    <button id="btnPrint" class="primary" title="" data-i18n-title="pdf.tip">🖨️ <span data-i18n="pdf">Save as PDF</span></button>
   </div>
 </nav>
 
 <main id="app">
   <div class="doc-header">
-    <input type="text" class="title" id="docTitle" placeholder="Document title" />
-    <input type="text" class="subtitle" id="docSubtitle" placeholder="Subtitle / name / date (optional)" />
+    <input type="text" class="title" id="docTitle" placeholder="Document title" data-i18n-ph="doc.title.ph" />
+    <input type="text" class="subtitle" id="docSubtitle" placeholder="Subtitle / name / date (optional)" data-i18n-ph="doc.sub.ph" />
     <div class="title-print" id="titlePrint"></div>
     <div class="subtitle-print" id="subtitlePrint"></div>
-    <div class="total-marks" id="totalMarksRow" hidden>Total marks: <b id="totalMarks">0</b></div>
+    <div class="total-marks" id="totalMarksRow" hidden><span data-i18n="total.marks">Total marks:</span> <b id="totalMarks">0</b></div>
   </div>
 
   <div id="questions"></div>
 
   <div class="empty-state" id="emptyState" hidden>
     <div class="big">📝</div>
-    <strong>No questions yet</strong>
-    <p>Add a question, a multiple-choice question, or a notes block for free writing.</p>
+    <strong data-i18n="empty.title">No questions yet</strong>
+    <p data-i18n="empty.text">Add a question, a multiple-choice question, or a notes block for free writing.</p>
   </div>
 
   <div class="add-row no-print">
-    <button type="button" data-add="q">＋ Question</button>
-    <button type="button" data-add="mcq">＋ MCQ</button>
-    <button type="button" data-add="note">＋ Notes</button>
+    <button type="button" data-add="q">＋ <span data-i18n="add.question">Question</span></button>
+    <button type="button" data-add="mcq">＋ <span data-i18n="add.mcq">MCQ</span></button>
+    <button type="button" data-add="note">＋ <span data-i18n="add.notes">Notes</span></button>
   </div>
 
   <div id="answerKey"></div>
@@ -103,28 +108,40 @@
 <!-- PDF preview -->
 <div id="previewModal" class="modal" role="dialog" aria-modal="true" aria-label="PDF preview" hidden>
   <div class="modal-bar">
-    <strong class="modal-title">PDF preview</strong>
-    <select id="pvMode" aria-label="What to preview">
-      <option value="paper">Question paper</option>
-      <option value="answers">With answers marked</option>
-      <option value="key">Answer key only</option>
+    <strong class="modal-title" data-i18n="pv.title">PDF preview</strong>
+    <select id="pvMode" aria-label="What to preview" data-i18n-aria="printmode">
+      <option value="paper" data-i18n="pm.paper">Question paper</option>
+      <option value="answers" data-i18n="pm.answers">With answers marked</option>
+      <option value="key" data-i18n="pm.key">Answer key only</option>
     </select>
     <span class="tb-spacer"></span>
     <span id="pvInfo" class="pv-info"></span>
     <div class="tb-group">
-      <button id="pvZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
-      <button id="pvFit" class="pv-zoom-label" title="Fit to width">100%</button>
-      <button id="pvZoomIn" title="Zoom in" aria-label="Zoom in">＋</button>
+      <button id="pvZoomOut" title="Zoom out" aria-label="Zoom out" data-i18n-title="pv.zoomout" data-i18n-aria="pv.zoomout">−</button>
+      <button id="pvFit" class="pv-zoom-label" title="Fit to width" data-i18n-title="pv.fit">100%</button>
+      <button id="pvZoomIn" title="Zoom in" aria-label="Zoom in" data-i18n-title="pv.zoomin" data-i18n-aria="pv.zoomin">＋</button>
     </div>
-    <button id="pvPrint" class="primary">🖨️ Save as PDF</button>
-    <button id="pvClose" aria-label="Close preview" title="Close (Esc)">✕</button>
+    <button id="pvPrint" class="primary">🖨️ <span data-i18n="pdf">Save as PDF</span></button>
+    <button id="pvClose" aria-label="Close" title="Close (Esc)" data-i18n-title="pv.close" data-i18n-aria="pv.close">✕</button>
   </div>
   <div class="pv-scroll" id="pvScroll">
-    <div class="pv-stage" id="pvStage"><iframe id="pvFrame" title="Preview of the PDF" scrolling="no"></iframe></div>
-    <p class="pv-note">Page breaks here are an estimate. The final PDF is made by your browser's print dialog (A4 shown).</p>
+    <div class="pv-stage" id="pvStage"><iframe id="pvFrame" title="PDF preview" data-i18n-title="pv.title" scrolling="no"></iframe></div>
+    <p class="pv-note" data-i18n="pv.note">Page breaks here are an estimate. The final PDF is made by your browser's print dialog (A4 shown).</p>
   </div>
 </div>
 
+<!-- Keyboard shortcuts -->
+<div id="shortcutsModal" class="modal dialog" role="dialog" aria-modal="true" aria-labelledby="scTitle" hidden>
+  <div class="dialog-card">
+    <div class="dialog-head">
+      <strong id="scTitle" data-i18n="sc.title">Keyboard shortcuts</strong>
+      <button id="scClose" aria-label="Close" data-i18n-aria="pv.close" data-i18n-title="pv.close" title="Close (Esc)">✕</button>
+    </div>
+    <div id="scBody" class="dialog-body"></div>
+  </div>
+</div>
+
+<script defer src="i18n.js"></script>
 <script defer src="plotter.js"></script>
 <script defer src="script.js"></script>
 </body>
