@@ -32,6 +32,7 @@
       <span aria-hidden="true">🌐</span>
       <select id="langSelect" aria-label="Language" data-i18n-aria="lang"></select>
     </label>
+    <button id="btnHelp" class="icon-btn" title="Help" aria-label="Help" data-i18n-title="guide" data-i18n-aria="guide">❓</button>
     <button id="btnShortcuts" class="icon-btn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" data-i18n-title="sc.title" data-i18n-aria="sc.title">⌨️</button>
     <button id="btnTheme" class="icon-btn" title="Toggle dark mode" aria-label="Toggle dark mode" data-i18n-title="theme" data-i18n-aria="theme">🌙</button>
   </div>
@@ -141,8 +142,20 @@
   </div>
 </div>
 
+<!-- Help -->
+<div id="helpModal" class="modal dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
+  <div class="dialog-card">
+    <div class="dialog-head">
+      <strong id="helpTitle" data-i18n="guide">Help</strong>
+      <button id="helpClose" aria-label="Close" data-i18n-aria="pv.close" data-i18n-title="pv.close" title="Close (Esc)">✕</button>
+    </div>
+    <div id="helpBody" class="dialog-body help-body" lang="en"></div>
+  </div>
+</div>
+
 <script defer src="i18n.js"></script>
 <script defer src="plotter.js"></script>
 <script defer src="script.js"></script>
+<script defer src="help.js"></script>
 </body>
 </html>

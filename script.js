@@ -687,7 +687,7 @@ function plotEditorHTML() {
 
     <figure class="plot-figure">
       <div class="plot-svg"></div>
-      <input type="text" class="plot-caption no-print" placeholder="Add a caption (optional)" />
+      <input type="text" class="plot-caption no-print" placeholder="${tt('img.caption')}" />
       <figcaption class="plot-caption-print"></figcaption>
     </figure>
   `;
@@ -1009,6 +1009,7 @@ function bindBlockEvents() {
 
     if (e.target.matches('[data-image-input]') && e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      e.target.value = '';
       const reader = new FileReader();
       reader.onload = (evt) => {
         shrinkImage(evt.target.result, file.type, (src) => {
@@ -1288,8 +1289,13 @@ function scheduleSave() {
 
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    saveToStorage();
-    if (badge) badge.classList.add('show');
+    const ok = saveToStorage();
+    if (badge) {
+      badge.dataset.i18n = ok ? 'saved' : 'save.failed';   // survives a language change
+      badge.textContent = t(badge.dataset.i18n);
+      badge.classList.toggle('error', !ok);
+      badge.classList.add('show');
+    }
   }, 400);
 
   if (!restoring) {
@@ -1301,8 +1307,10 @@ function scheduleSave() {
 function saveToStorage() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeDocument()));
+    return true;
   } catch (e) {
     console.error('Storage quota exceeded or error saving:', e);
+    return false;
   }
 }
 
@@ -1321,6 +1329,8 @@ function loadFromStorage() {
 
 function clearAll() {
   if (confirm(t('confirm.clear'))) {
+    clearTimeout(historyTimer);
+    pushHistory();          // record the latest typing so undo restores it
     $('questions').innerHTML = '';
     $('docTitle').value = '';
     $('docSubtitle').value = '';
@@ -1351,6 +1361,7 @@ function importJSON(e) {
   reader.onload = (evt) => {
     try {
       const data = JSON.parse(evt.target.result);
+      if (!data || !Array.isArray(data.blocks)) throw new Error('Not a Math Writer document');
       loadDocument(data);
       pushHistory(true);
       scheduleSave();
@@ -1395,8 +1406,7 @@ function undo() {
 }
 
 function redo() {
-  clearTimeout(historyTimer);
-  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  settleBeforeHistory();
   if (docHistory.index < docHistory.stack.length - 1) {
     docHistory.index++;
     loadDocument(JSON.parse(docHistory.stack[docHistory.index]));
@@ -1477,7 +1487,7 @@ function shortcutsHTML() {
 }
 
 function openShortcuts() {
-  if (!$('previewModal').hidden || !$('shortcutsModal').hidden) return;
+  if (!$('previewModal').hidden || !$('shortcutsModal').hidden || !$('helpModal').hidden) return;
   scOpener = document.activeElement;
   $('scBody').innerHTML = shortcutsHTML();
   document.querySelectorAll(PV_BEHIND).forEach(el => { el.inert = true; });
@@ -1582,6 +1592,7 @@ function onGlobalKey(e) {
   const code = e.code;                                            // layout independent: works with any keyboard language
   const mod = e.ctrlKey || e.metaKey;
 
+  if (!$('helpModal').hidden) { if (code === 'Escape') { e.preventDefault(); closeHelp(); } return; }
   if (!$('shortcutsModal').hidden) { if (code === 'Escape') { e.preventDefault(); closeShortcuts(); } return; }
   if (!$('previewModal').hidden) {
     if (e.altKey && !mod && code === 'KeyV') { e.preventDefault(); closePreview(); }

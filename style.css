@@ -143,6 +143,8 @@ select {
 }
 .saved-badge::before { content: "✓ "; }
 .saved-badge.show { color: var(--ok); opacity: 1; }
+.saved-badge.error.show { color: var(--danger); }
+.saved-badge.error::before { content: "⚠ "; }
 
 .toolbar {
   position: sticky;
@@ -867,3 +869,6 @@ kbd {
   .dialog-body td.keys { width: auto; padding-top: 8px; }
   .dialog-body tr { display: block; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
 }
+
+.help-body summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.help-body ul { margin: 0 0 8px; padding-left: 20px; line-height: 1.5; overflow-wrap: anywhere; }

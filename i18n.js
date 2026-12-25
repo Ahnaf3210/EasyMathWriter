@@ -12,6 +12,8 @@ const I18N_TABLE = {
   // ---- header / toolbar ----
   by:            ['by', 'নির্মাতা:', 'द्वारा', 'por', 'par', 'von'],
   saved:         ['Saved', 'সংরক্ষিত', 'सहेजा गया', 'Guardado', 'Enregistré', 'Gespeichert'],
+  'save.failed': ['Not saved: use Export', 'সংরক্ষণ হয়নি: এক্সপোর্ট করুন', 'सहेजा नहीं गया: एक्सपोर्ट करें', 'No guardado: usa Exportar', 'Non enregistré : exportez', 'Nicht gespeichert: exportieren'],
+  guide:         ['Help', 'সাহায্য', 'सहायता', 'Ayuda', 'Aide', 'Hilfe'],
   theme:         ['Toggle dark mode', 'ডার্ক মোড পরিবর্তন করুন', 'डार्क मोड बदलें', 'Cambiar modo oscuro', 'Basculer le mode sombre', 'Dunkelmodus umschalten'],
   gh:            ['View the source on GitHub', 'GitHub-এ সোর্স দেখুন', 'GitHub पर सोर्स देखें', 'Ver el código en GitHub', 'Voir le code source sur GitHub', 'Quellcode auf GitHub ansehen'],
   lang:          ['Language', 'ভাষা', 'भाषा', 'Idioma', 'Langue', 'Sprache'],
