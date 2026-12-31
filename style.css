@@ -888,3 +888,16 @@ kbd {
   .app-header { flex-wrap: wrap; gap: 8px; }
   .header-right { flex-wrap: wrap; }
 }
+
+/* ==== Text formatting ==== */
+.fmt-bar { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 6px; }
+.fmt-bar button { min-width: 32px; padding: 4px 8px; font-size: 13px; }
+.fmt-red, .c-red { color: #dc2626; }
+.fmt-blue, .c-blue { color: #2563eb; }
+.fmt-green, .c-green { color: #15803d; }
+mark { background: #fde68a; color: #000; }
+.li { display: list-item; margin-left: 1.4em; }
+.part-text sup, .part-text sub { line-height: 0; }
+.part-text[data-align="right"] :is(.text-print, .text-preview) { text-align: right; }
+.part-text[data-align="center"] .text-preview { text-align: center; }
+@media (max-width: 640px) { .fmt-bar button { min-width: 38px; min-height: 36px; } }

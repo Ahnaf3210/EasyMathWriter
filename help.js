@@ -10,6 +10,8 @@ const HELP = [
     'Block buttons move (↑ ↓), duplicate (⧉) or delete (🗑).']],
   ['Text', ['Pick Paragraph, Heading, Subheading or Remark, and an alignment.',
     'Inline math: $x^2 + 1$. Display math: $$\\int_0^1 x\\,dx$$',
+    'Select words, then use the buttons: bold, italic, underline, strikethrough, highlight, superscript, subscript, lists and colour.',
+    '__underline__, ~~strike~~, ==highlight==, x^2^, H~2~O, [red:word], and start a line with - for a bullet.',
     '**bold**, *italic*, and \\$ for a real dollar sign.']],
   ['Equations', ['Enter adds a line (inside a matrix it works as usual). Backspace on an empty line removes it.',
     'Layout: Align at =, Centered or Left-aligned.',

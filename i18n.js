@@ -54,6 +54,19 @@ const I18N_TABLE = {
   'confirm.clear':['Are you sure you want to clear the entire document?', 'আপনি কি পুরো ডকুমেন্ট মুছে ফেলতে চান?', 'क्या आप पूरा दस्तावेज़ साफ़ करना चाहते हैं?', '¿Seguro que quieres borrar todo el documento?', 'Voulez-vous vraiment effacer tout le document ?', 'Möchtest du das gesamte Dokument wirklich löschen?'],
   'err.json':    ['Invalid JSON file format.', 'অবৈধ JSON ফাইল ফরম্যাট।', 'अमान्य JSON फ़ाइल प्रारूप।', 'Formato de archivo JSON no válido.', 'Format de fichier JSON invalide.', 'Ungültiges JSON-Dateiformat.'],
 
+  'al.right': ["Right", "ডানে", "दाएँ", "Derecha", "Droite", "Rechts"],
+  'fmt.b': ["Bold", "বোল্ড", "बोल्ड", "Negrita", "Gras", "Fett"],
+  'fmt.i': ["Italic", "ইটালিক", "इटैलिक", "Cursiva", "Italique", "Kursiv"],
+  'fmt.u': ["Underline", "আন্ডারলাইন", "रेखांकित", "Subrayado", "Souligné", "Unterstrichen"],
+  'fmt.s': ["Strikethrough", "কাটা দাগ", "काटा हुआ", "Tachado", "Barré", "Durchgestrichen"],
+  'fmt.h': ["Highlight", "হাইলাইট", "हाइलाइट", "Resaltar", "Surligner", "Markieren"],
+  'fmt.sup': ["Superscript", "সুপারস্ক্রিপ্ট", "सुपरस्क्रिप्ट", "Superíndice", "Exposant", "Hochgestellt"],
+  'fmt.sub': ["Subscript", "সাবস্ক্রিপ্ট", "सबस्क्रिप्ट", "Subíndice", "Indice", "Tiefgestellt"],
+  'fmt.list': ["Bulleted list", "বুলেট তালিকা", "बुलेट सूची", "Lista con viñetas", "Liste à puces", "Aufzählung"],
+  'fmt.num': ["Numbered list", "নম্বর তালিকা", "क्रमांकित सूची", "Lista numerada", "Liste numérotée", "Nummerierte Liste"],
+  'fmt.color': ["Text colour", "লেখার রং", "पाठ का रंग", "Color del texto", "Couleur du texte", "Textfarbe"],
+  'fmt.clear': ["Clear formatting", "ফরম্যাটিং মুছুন", "फ़ॉर्मेटिंग हटाएँ", "Borrar formato", "Effacer la mise en forme", "Formatierung entfernen"],
+
   // ---- preview ----
   'pv.title':    ['PDF preview', 'PDF প্রিভিউ', 'PDF पूर्वावलोकन', 'Vista previa del PDF', 'Aperçu du PDF', 'PDF-Vorschau'],
   'pv.zoomout':  ['Zoom out', 'ছোট করুন', 'छोटा करें', 'Alejar', 'Zoom arrière', 'Verkleinern'],

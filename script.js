@@ -417,10 +417,12 @@ function addPart(block, spec, afterPart = null) {
         <select class="layout-select" data-talign title="${tt('al.title')}">
           <option value="left">${tt('al.left')}</option>
           <option value="center">${tt('al.center')}</option>
+          <option value="right">${tt('al.right')}</option>
           <option value="justify">${tt('al.justify')}</option>
         </select>
         ${partBtns()}
       </div>
+      ${formatBarHTML()}
       <textarea rows="2" placeholder="${tt('text.ph')}"></textarea>
       <div class="text-preview no-print" hidden></div>
       <div class="text-print"></div>`;
@@ -546,30 +548,9 @@ function renderMathPart(part) {
     : '<span class="placeholder">— equation preview —</span>';
 }
 
-// Normal writing with maths inside it: $x^2$ inline, $$ ... $$ on its own line,
-// **bold**, *italic*, and \$ for a real dollar sign.
-function richTextHTML(src) {
-  const text = String(src || '').replace(/\\\$/g, '\u0001');
-  const fmt = (t) => escHTML(t)
-    .replace(/\*\*([^\s*](?:.*?[^\s*])?)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?!\*)/g, '$1<i>$2</i>')
-    .replace(/\u0001/g, '$');
-  const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
-  let out = '', last = 0, m;
-  while ((m = re.exec(text))) {
-    out += fmt(text.slice(last, m.index));
-    const tex = (m[1] !== undefined ? m[1] : m[2]).replace(/\u0001/g, '\\$');
-    out += window.katex
-      ? katex.renderToString(tex, { displayMode: m[1] !== undefined, throwOnError: false })
-      : escHTML(tex);
-    last = re.lastIndex;
-  }
-  return out + fmt(text.slice(last));
-}
-
 function setTextFormat(part, style, align) {
   part.dataset.style = ['p', 'h1', 'h2', 'remark'].includes(style) ? style : 'p';
-  part.dataset.align = ['left', 'center', 'justify'].includes(align) ? align : 'left';
+  part.dataset.align = ['left', 'center', 'right', 'justify'].includes(align) ? align : 'left';
   part.querySelector('[data-tstyle]').value = part.dataset.style;
   part.querySelector('[data-talign]').value = part.dataset.align;
 }
@@ -579,7 +560,7 @@ function renderTextPart(part) {
   const html = richTextHTML(v);
   part.querySelector('.text-print').innerHTML = html;
   const pr = part.querySelector('.text-preview');
-  const rich = /[$*]/.test(v);
+  const rich = html !== escHTML(v);
   pr.hidden = !rich;
   pr.innerHTML = rich ? html : '';
 }
@@ -1487,6 +1468,10 @@ function shortcutsHTML() {
       [or(kb(ALT, '↑'), kb(ALT, '↓')), t('sc.move')]
     ]],
     ['sc.g.writing', [
+      [kb(MOD, 'B'), t('fmt.b')],
+      [kb(MOD, 'I'), t('fmt.i')],
+      [kb(MOD, 'U'), t('fmt.u')],
+      [kb(MOD, 'Shift', 'X'), t('fmt.s')],
       [kb(ALT, 'T'), t('sc.addtext')],
       [kb(ALT, 'E'), t('sc.addeq')],
       [kb('Enter'), t('sc.newline')],
