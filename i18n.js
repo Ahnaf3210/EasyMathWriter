@@ -23,7 +23,7 @@ const I18N_TABLE = {
   'add.question':['Question', 'প্রশ্ন', 'प्रश्न', 'Pregunta', 'Question', 'Frage'],
   'add.mcq':     ['MCQ', 'MCQ', 'MCQ', 'Opción múltiple', 'QCM', 'Multiple Choice'],
   'add.notes':   ['Notes', 'নোট', 'नोट्स', 'Notas', 'Notes', 'Notizen'],
-  'add.notes.tip':['Free writing like a book page: headings, paragraphs with maths, no number', 'বইয়ের পাতার মতো মুক্ত লেখা: শিরোনাম, গণিতসহ অনুচ্ছেদ, নম্বর ছাড়া', 'किताब के पन्ने जैसा खुला लेखन: शीर्षक, गणित वाले अनुच्छेद, बिना क्रमांक', 'Escritura libre como una página de libro: títulos y párrafos con matemáticas, sin número', 'Écriture libre comme une page de manuel : titres et paragraphes avec maths, sans numéro', 'Freies Schreiben wie eine Buchseite: Überschriften und Absätze mit Mathe, ohne Nummer'],
+  'add.notes.tip':['Free writing like a book page: headings, paragraphs with math, no number', 'বইয়ের পাতার মতো মুক্ত লেখা: শিরোনাম, গণিতসহ অনুচ্ছেদ, নম্বর ছাড়া', 'किताब के पन्ने जैसा खुला लेखन: शीर्षक, गणित वाले अनुच्छेद, बिना क्रमांक', 'Escritura libre como una página de libro: títulos y párrafos con matemáticas, sin número', 'Écriture libre comme une page de manuel : titres et paragraphes avec maths, sans numéro', 'Freies Schreiben wie eine Buchseite: Überschriften und Absätze mit Mathe, ohne Nummer'],
   undo:          ['Undo', 'পূর্বাবস্থায়', 'पूर्ववत करें', 'Deshacer', 'Annuler', 'Rückgängig'],
   redo:          ['Redo', 'আবার করুন', 'फिर से करें', 'Rehacer', 'Rétablir', 'Wiederholen'],
   export:        ['Export', 'এক্সপোর্ট', 'एक्सपोर्ट', 'Exportar', 'Exporter', 'Exportieren'],
@@ -205,6 +205,16 @@ function t(key, params) {
   let s = row ? (row[idx] || row[0]) : key;
   if (params) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? params[k] : m));
   return s;
+}
+
+// ---------- numbers and list letters in the chosen language ----------
+const DIGITS = { bn: '০১২৩৪৫৬৭৮৯', hi: '०१२३४५६७८९' };
+const ALPHABETS = { bn: 'কখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহ', hi: 'कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह' };
+
+// 12.5 -> ১২.৫ in Bangla, १२.५ in Hindi, unchanged elsewhere
+function localNum(n) {
+  const d = DIGITS[currentLang];
+  return d ? String(n).replace(/[0-9]/g, (c) => d[c]) : String(n);
 }
 
 // Fills every element marked with data-i18n (text), data-i18n-title, data-i18n-ph, data-i18n-aria

@@ -872,3 +872,19 @@ kbd {
 
 .help-body summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .help-body ul { margin: 0 0 8px; padding-left: 20px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* ==== Phones: nothing may be wider than the screen ====
+   (one wide row stretches the whole page, and the math keyboard with it) */
+@media (max-width: 640px) {
+  .part-bar { flex-wrap: wrap; }
+  .part-btns button { min-width: 36px; }
+  .layout-select { min-width: 0; max-width: 100%; }
+  .header-right { min-width: 0; }
+  .eq-foot { flex-wrap: wrap; }
+  .hint { display: none; }          /* "Press Enter": the keyboard already has a ↵ key */
+  body { --keyboard-row-height: 44px; }
+}
+@media (max-width: 640px) {
+  .app-header { flex-wrap: wrap; gap: 8px; }
+  .header-right { flex-wrap: wrap; }
+}

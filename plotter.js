@@ -213,7 +213,9 @@ function parseShape(kw, body, base) {
 
   const { groups, rest } = extractGroups(body, kw === 'point' || kw === 'text' ? 1 : Infinity);
   const pts = groups.map(toPoint);
-  const label = rest.replace(/->|→|\bto\b/gi, '').trim().replace(/^["']|["']$/g, '');
+  // "to" and arrows only separate points; in point/text labels they are real words
+  const words = kw === 'point' || kw === 'text' ? rest : rest.replace(/->|→|\bto\b/gi, '');
+  const label = words.trim().replace(/^["']|["']$/g, '');
 
   switch (kw) {
     case 'point':

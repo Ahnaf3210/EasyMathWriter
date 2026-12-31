@@ -119,6 +119,8 @@ window.addEventListener('DOMContentLoaded', () => {
   applyPrintMode();
   window.addEventListener('beforeprint', () => { setPrintTitle(); preparePrint(); });
   window.addEventListener('afterprint', restoreTitle);
+  // Fallback for browsers that skip afterprint: restore on the next interaction
+  ['pointerdown', 'keydown'].forEach((type) => window.addEventListener(type, restoreTitle, true));
 
   renumberAll();
   updateTotalMarks();
@@ -160,6 +162,8 @@ function initTheme() {
 }
 function setTheme(dark) {
   document.body.classList.toggle('dark', dark);
+  // MathLive's on-screen keyboard reads this attribute, not our class
+  document.body.setAttribute('theme', dark ? 'dark' : 'light');
   $('btnTheme').textContent = dark ? '☀️' : '🌙';
 }
 function toggleTheme() {
@@ -186,7 +190,7 @@ function buildAnswerKey() {
     const letters = [...b.querySelectorAll('.correct-toggle')]
       .map((t, j) => (t.classList.contains('on') ? 'ABCD'[j] : null))
       .filter(Boolean);
-    const label = b.querySelector('.label').textContent || `${qNum}.`;
+    const label = b.querySelector('.label').textContent || `${localNum(qNum)}.`;
     items.push(`<div class="key-item">${escHTML(label)} <b>${letters.join(', ') || '—'}</b></div>`);
   });
   const title = $('docTitle').value.trim();
@@ -279,7 +283,7 @@ function createBlock(type, data = null, afterEl = null) {
       ['A', 'B', 'C', 'D'].map((L, i) => `
         <label class="mcq-option">
           <span class="letter">${L}.</span>
-          <input type="text" data-opt="${i}" placeholder="${tt('mcq.opt', { L })}" />
+          <input type="text" enterkeyhint="next" data-opt="${i}" placeholder="${tt('mcq.opt', { L })}" />
           <span class="opt-print"></span>
           <span class="correct-toggle" data-correct="${i}" title="${tt('mcq.correct')}">★</span>
         </label>`).join('') +
@@ -293,7 +297,7 @@ function createBlock(type, data = null, afterEl = null) {
       <span class="type-tag no-print">${tt(isMCQ ? 'add.mcq' : type === 'note' ? 'add.notes' : 'add.question')}</span>
       <span class="spacer"></span>
       <label class="marks-wrap">${tt('blk.marks')}
-        <input type="number" class="marks" min="0" step="0.5" placeholder="0" />
+        <input type="number" class="marks" inputmode="decimal" min="0" step="0.5" placeholder="0" />
       </label>
       <span class="marks-print"></span>
       <span class="header-btns no-print">
@@ -449,8 +453,17 @@ function addEqLine(part, latex = '', afterLine = null) {
 
   const mf = row.querySelector('math-field');
   mf.value = latex || '';
+  setupMathKeys(mf);
   mf.addEventListener('input', () => { renderMathPart(part); scheduleSave(); });
   mf.addEventListener('keydown', (e) => onEqKeydown(e, part, row, mf), true);
+  // the ↵ key of the on-screen keyboard sends no keydown, only this
+  mf.addEventListener('beforeinput', (e) => {
+    if (e.inputType !== 'insertLineBreak' || getLatex(mf).includes('\\begin')) return;
+    e.preventDefault();
+    focusLater(addEqLine(part, '', row));
+    renderMathPart(part);
+    scheduleSave();
+  });
   // arrow up / down at the edge of a line moves to the neighbouring line
   mf.addEventListener('move-out', (ev) => {
     const dir = ev.detail && ev.detail.direction;
@@ -578,7 +591,7 @@ function syncTextPrint(block) {
 function syncMarksPrint(block) {
   const v = parseFloat(block.querySelector('.marks').value);
   block.querySelector('.marks-print').textContent =
-    v > 0 ? t(v === 1 ? 'marks.one' : 'marks.other', { n: v }) : '';
+    v > 0 ? t(v === 1 ? 'marks.one' : 'marks.other', { n: localNum(v) }) : '';
 }
 
 // ============ Images ============
@@ -675,7 +688,7 @@ function plotEditorHTML() {
 
       <div class="plot-insert">${tt('plot.add')} ${insertBtns}</div>
 
-      <textarea class="plot-src" data-plot="src" rows="5" spellcheck="false"
+      <textarea class="plot-src" data-plot="src" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off"
         placeholder="${tt('plot.ph')}"></textarea>
       <div class="plot-errors"></div>
 
@@ -1189,8 +1202,8 @@ function renumberAll() {
     }
     let numStr = (index + 1).toString();
     if (mode === 'roman') numStr = toRoman(index + 1) + '.';
-    else if (mode === 'alpha') numStr = toAlpha(index + 1) + ')';
-    else numStr = (index + 1) + '.';
+    else if (mode === 'alpha') numStr = toAlpha(index + 1, ALPHABETS[currentLang]) + ')';
+    else numStr = localNum(index + 1) + '.';
     labelEl.textContent = numStr;
   });
 }
@@ -1204,12 +1217,11 @@ function toRoman(num) {
   return roman;
 }
 
-function toAlpha(num) {
+function toAlpha(num, letters = 'abcdefghijklmnopqrstuvwxyz') {
   let alpha = '';
   while (num > 0) {
-    let rem = (num - 1) % 26;
-    alpha = String.fromCharCode(97 + rem) + alpha;
-    num = Math.floor((num - 1) / 26);
+    alpha = letters[(num - 1) % letters.length] + alpha;
+    num = Math.floor((num - 1) / letters.length);
   }
   return alpha;
 }
@@ -1220,7 +1232,7 @@ function updateTotalMarks() {
     const val = parseFloat(input.value);
     if (!isNaN(val)) total += val;
   });
-  $('totalMarks').textContent = total;
+  $('totalMarks').textContent = localNum(total);
   $('totalMarksRow').hidden = total === 0;
 }
 
@@ -1434,6 +1446,10 @@ function refreshDynamicLabels() {
   $('btnRedo').title = `${t('redo')} (${MOD}+Shift+Z)`;
   $('btnTheme').title = `${t('theme')} (${ALT}+D)`;
   $('btnShortcuts').title = `${t('sc.title')} (?)`;
+  const sample = (a) => a.join(' ');
+  const mode = $('numberingMode').options;
+  mode[0].textContent = sample([1, 2, 3].map((n) => localNum(n) + '.'));
+  mode[2].textContent = sample([1, 2, 3].map((n) => toAlpha(n, ALPHABETS[currentLang]) + ')'));
 }
 
 // Switch language: texts of the page change at once, and every block is rebuilt
@@ -1777,7 +1793,7 @@ function renderPreview() {
     ]);
     if (token !== pvToken || $('previewModal').hidden) return;
     const pages = paginatePreview(doc);
-    $('pvInfo').textContent = t(pages === 1 ? 'pv.pages.one' : 'pv.pages.other', { n: pages });
+    $('pvInfo').textContent = t(pages === 1 ? 'pv.pages.one' : 'pv.pages.other', { n: localNum(pages) });
     applyPreviewScale();
   };
   frame.srcdoc = buildPreviewHTML();
@@ -1830,7 +1846,7 @@ function paginatePreview(doc) {
     const label = doc.createElement('div');
     label.className = 'pv-label';
     label.style.top = (k * PV.H - 34) + 'px';
-    label.textContent = t('pv.pagelabel', { k, n: pages });
+    label.textContent = t('pv.pagelabel', { k: localNum(k), n: localNum(pages) });
     paper.appendChild(label);
   }
   pv.height = pages * PV.H;

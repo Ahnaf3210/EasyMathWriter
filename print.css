@@ -105,7 +105,7 @@ body[data-numbering="none"] .block { padding-left: 0; }
 }
 .text-print:empty { display: none; }
 
-.preview { border: none; padding: 0; margin: 0; font-size: 13.5px; overflow: visible; }
+.preview { border: none; padding: 0; margin: 0; font-size: 16px; overflow: visible; }
 .preview.empty, .preview:empty, .preview .placeholder { display: none; }
 .preview .katex-display { margin: 0.6em 0; }
 
@@ -134,7 +134,7 @@ body[data-numbering="none"] .block { padding-left: 0; }
 
 /* ---- images ---- */
 .image-figure { display: none; }
-.image-figure.has-image { display: flex; margin: 10px 0 0; break-inside: avoid; }
+.image-figure.has-image { display: flex; flex-direction: column; align-items: center; margin: 10px 0 0; break-inside: avoid; }
 .image-figure img { max-width: 100%; max-height: 300px; border: none; border-radius: 0; }
 .caption-print {
   display: block; text-align: center;
