@@ -165,3 +165,15 @@ body[data-print="key"] #answerKey { display: block; }
 
 /* the editor-only hint next to a ticked answer must never reach the PDF */
 .mcq-option.is-correct::after { content: none !important; display: none !important; }
+
+.solution, .lines-wrap { display: none !important; }
+.block[data-type="section"] { padding-left: 0; break-after: avoid; page-break-after: avoid; }
+.answer-lines { display: block; }
+.answer-lines div { height: 2em; border-bottom: 1.5px dotted #555; }
+.part-text[data-style="sub"] .text-print { position: relative; padding-left: 2em; }
+.part-text[data-style="sub"] .text-print::before { content: "(" counter(subpart, lower-alpha) ")"; position: absolute; left: 0; }
+body[data-print="teacher"] .answer-lines, body[data-print="teacher"] #answerKey { display: none; }
+body[data-print="teacher"] .solution-print:not(:empty) { display: block; white-space: pre-wrap; border-left: 3px solid #555; padding-left: 10px; margin-top: 8px; }
+body[data-print="teacher"] .mcq-option.is-correct { font-weight: 700; }
+body[data-print="teacher"] .mcq-option.is-correct .opt-print::after { content: "  \2713"; }
+body[data-print="key"] .key-grid { display: block; }

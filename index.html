@@ -52,6 +52,12 @@
     <button id="btnAddQuestion" class="add" data-add="q">＋ <span data-i18n="add.question">Question</span></button>
     <button id="btnAddMCQ" class="add" data-add="mcq">＋ <span data-i18n="add.mcq">MCQ</span></button>
     <button id="btnAddNote" class="add" data-add="note" title="Free writing like a book page: headings, paragraphs with math, no number" data-i18n-title="add.notes.tip">＋ <span data-i18n="add.notes">Notes</span></button>
+    <button data-add="section">＋ Section</button>
+  </div>
+
+  <div class="tb-group">
+    <button id="btnShuffleQ" title="Shuffle questions within each section">🔀 Questions</button>
+    <button id="btnShuffleO" title="Shuffle MCQ options">🔀 Options</button>
   </div>
 
   <div class="tb-group">
@@ -74,6 +80,7 @@
       <option value="paper" data-i18n="pm.paper">Question paper</option>
       <option value="answers" data-i18n="pm.answers">With answers marked</option>
       <option value="key" data-i18n="pm.key">Answer key only</option>
+      <option value="teacher">Teacher copy (solutions)</option>
     </select>
     <button id="btnPreview" title="See how the PDF will look" data-i18n-title="preview.tip">👁️ <span data-i18n="preview">Preview</span></button>
     <button id="btnPrint" class="primary" title="In the print dialog choose &quot;Save as PDF&quot; and turn OFF &quot;Headers and footers&quot;" data-i18n-title="pdf.tip">🖨️ <span data-i18n="pdf">Save as PDF</span></button>
@@ -114,6 +121,7 @@
       <option value="paper" data-i18n="pm.paper">Question paper</option>
       <option value="answers" data-i18n="pm.answers">With answers marked</option>
       <option value="key" data-i18n="pm.key">Answer key only</option>
+      <option value="teacher">Teacher copy (solutions)</option>
     </select>
     <span class="tb-spacer"></span>
     <span id="pvInfo" class="pv-info"></span>
@@ -157,6 +165,7 @@
 <script defer src="plotter.js"></script>
 <script defer src="mathkeys.js"></script>
 <script defer src="format.js"></script>
+<script defer src="features.js"></script>
 <script defer src="script.js"></script>
 <script defer src="help.js"></script>
 </body>

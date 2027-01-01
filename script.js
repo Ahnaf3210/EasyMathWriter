@@ -129,7 +129,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 // Add a block because the person clicked a button: scroll to it and start typing
 function userAdd(kind, afterEl = null) {
-  const block = kind === 'mcq' ? addMCQ(null, afterEl) : kind === 'note' ? addNote(null, afterEl) : addQuestion(null, afterEl);
+  const block = kind === 'mcq' ? addMCQ(null, afterEl) : kind === 'note' ? addNote(null, afterEl) : kind === 'section' ? createBlock('section', null, afterEl) : addQuestion(null, afterEl);
   block.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const ta = block.querySelector('.part-text textarea');
   if (ta && !window.matchMedia('(pointer: coarse)').matches) setTimeout(() => ta.focus({ preventScroll: true }), 60);
@@ -185,13 +185,16 @@ function buildAnswerKey() {
   const items = [];
   let qNum = 0;
   document.querySelectorAll('#questions .block').forEach((b) => {
-    if (b.dataset.type !== 'note') qNum++;
-    if (b.dataset.type !== 'mcq') return;
+    if (!['note', 'section'].includes(b.dataset.type)) qNum++;
+    const sol = b.querySelector('.solution-src');
+    if (!sol) return;
+    const isMCQ = b.dataset.type === 'mcq';
+    if (!isMCQ && !sol.value.trim()) return;
     const letters = [...b.querySelectorAll('.correct-toggle')]
       .map((t, j) => (t.classList.contains('on') ? 'ABCD'[j] : null))
       .filter(Boolean);
     const label = b.querySelector('.label').textContent || `${localNum(qNum)}.`;
-    items.push(`<div class="key-item">${escHTML(label)} <b>${letters.join(', ') || '—'}</b></div>`);
+    items.push(`<div class="key-item">${escHTML(label)} ${isMCQ ? `<b>${letters.join(', ') || '—'}</b> ` : ''}${richTextHTML(sol.value)}</div>`);
   });
   const title = $('docTitle').value.trim();
   $('answerKey').innerHTML =
@@ -214,6 +217,7 @@ function preparePrint() {
   document.querySelectorAll('#questions .block').forEach((b) => {
     syncTextPrint(b);
     syncMarksPrint(b);
+    syncExtras(b);
     const wrap = b.querySelector('.mcq-options');
     if (wrap) {
       let long = false;
@@ -255,7 +259,9 @@ function paletteHTML() {
     </div>`;
 }
 
-const DEFAULT_PARTS = (type) => (type === 'note'
+const DEFAULT_PARTS = (type) => (type === 'section'
+  ? [{ type: 'text', value: 'Section A', style: 'h2', align: 'center' }, { type: 'text', value: '', style: 'remark' }]
+  : type === 'note'
   ? [{ type: 'text', value: '' }]
   : [{ type: 'text', value: '' }, { type: 'math', lines: [''], layout: 'align' }]);
 
@@ -358,6 +364,7 @@ function createBlock(type, data = null, afterEl = null) {
     if (data.plot) setBlockPlot(block, data.plot);
   }
   normalizeParts(data, type).forEach(p => addPart(block, p));
+  extendBlock(block, data);
   syncTextPrint(block);
   syncMarksPrint(block);
 
@@ -413,6 +420,7 @@ function addPart(block, spec, afterPart = null) {
           <option value="h1">${tt('ts.h1')}</option>
           <option value="h2">${tt('ts.h2')}</option>
           <option value="remark">${tt('ts.remark')}</option>
+          <option value="sub">Sub-part (a), (b)</option>
         </select>
         <select class="layout-select" data-talign title="${tt('al.title')}">
           <option value="left">${tt('al.left')}</option>
@@ -549,7 +557,7 @@ function renderMathPart(part) {
 }
 
 function setTextFormat(part, style, align) {
-  part.dataset.style = ['p', 'h1', 'h2', 'remark'].includes(style) ? style : 'p';
+  part.dataset.style = ['p', 'h1', 'h2', 'remark', 'sub'].includes(style) ? style : 'p';
   part.dataset.align = ['left', 'center', 'right', 'justify'].includes(align) ? align : 'left';
   part.querySelector('[data-tstyle]').value = part.dataset.style;
   part.querySelector('[data-talign]').value = part.dataset.align;
@@ -622,7 +630,9 @@ function plotHelpText() {
     ['poly (0,0) (4,0) (0,3)', 'help.poly'], ['circle (0,0) 3', 'help.circle'],
     ['shade x^2/4, 0, 3', 'help.shade'], ['text (1,1) your words', 'help.text'], ['# comment', 'help.comment']
   ];
-  return rows.map(([code, key]) => escHTML(code.padEnd(26)) + tt(key)).join('\n') +
+  const more = [['(3cos(t), 2sin(t))', 'ellipse, t from 0 to 2pi'], ['r = 2cos(theta)', 'polar curve'], ['shade between x, x^2, 0, 1', 'area between curves'], ['y > x + 1', 'region above or below'], ['tangent x^2/4, 2', 'tangent line at x = 2'], ['intercepts x^2 - 4 | labels', 'axis crossings'], ['xlabel Time (s)', 'also ylabel']];
+  return rows.map(([code, key]) => escHTML(code.padEnd(26)) + tt(key)).join('\n') + '\n' +
+    more.map(([code, text]) => escHTML(code.padEnd(30) + text)).join('\n') +
     '\n\n' + tt('help.tip') + '\n\n' +
     tt('help.opts') + '  red   #2563eb   dashed   labels (' + tt('help.labels') + ')\n' +
     tt('help.example') + ':  y = cos(x) | red dashed';
@@ -630,8 +640,8 @@ function plotHelpText() {
 
 function plotEditorHTML() {
   const insertBtns = PLOT_TEMPLATES
-    .map(([label, line]) =>
-      `<button type="button" data-plot-insert="${line.replace(/"/g, '&quot;')}">${label === 'f(x)' ? label : tt('tpl.' + label)}</button>`)
+    .map(([label, line, plain]) =>
+      `<button type="button" data-plot-insert="${line.replace(/"/g, '&quot;')}">${label === 'f(x)' || plain ? label : tt('tpl.' + label)}</button>`)
     .join('');
 
   return `
@@ -1175,7 +1185,7 @@ function renumberAll() {
   let n = 0;
   blocks.forEach((block) => {
     const labelEl = block.querySelector('.label');
-    if (block.dataset.type === 'note') { labelEl.textContent = ''; return; }   // free writing: no number
+    if (['note', 'section'].includes(block.dataset.type)) { labelEl.textContent = ''; return; }   // free writing: no number
     const index = n++;
     if (mode === 'none') {
       labelEl.textContent = '';
@@ -1187,6 +1197,7 @@ function renumberAll() {
     else numStr = localNum(index + 1) + '.';
     labelEl.textContent = numStr;
   });
+  updateSubtotals();
 }
 
 function toRoman(num) {
@@ -1215,6 +1226,7 @@ function updateTotalMarks() {
   });
   $('totalMarks').textContent = localNum(total);
   $('totalMarksRow').hidden = total === 0;
+  updateSubtotals();
 }
 
 // ============ Serialization & Persistence ============
@@ -1242,7 +1254,7 @@ function serializeBlock(block) {
     };
   }
   if (block.classList.contains('has-plot')) data.plot = readPlotConfig(block);
-  return data;
+  return extendData(block, data);
 }
 
 function serializeDocument() {

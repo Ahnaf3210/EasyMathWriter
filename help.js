@@ -26,7 +26,7 @@ const HELP = [
     'line (0,0) (3,4) — segment; 3+ points make a polyline',
     'poly (0,0) (4,0) (0,3) — polygon; add | labels for A, B, C',
     'circle (0,0) 3 — center and radius', 'shade x^2/4, 0, 3 — area under a curve',
-    'text (1,1) your words — text label', '# or // — comment',
+    'text (1,1) your words — text label', '(3cos(t), 2sin(t)) — ellipse, t from 0 to 2pi', 'r = 2cos(theta) — polar curve', 'shade between x, x^2, 0, 1 — area between curves', 'y > x + 1 — region above or below', 'tangent x^2/4, 2 — tangent line at x = 2', 'intercepts x^2 - 4 | labels — axis crossings', 'xlabel Time (s) — also ylabel', '# or // — comment',
     'Style after a |, e.g. y = cos(x) | red dashed']],
   ['Printing and PDF', ['Question paper hides answers; With answers marked shows them; Answer key only lists them.',
     'Preview (Alt+V) shows estimated A4 page breaks.',

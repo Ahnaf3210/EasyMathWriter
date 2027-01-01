@@ -901,3 +901,14 @@ mark { background: #fde68a; color: #000; }
 .part-text[data-align="right"] :is(.text-print, .text-preview) { text-align: right; }
 .part-text[data-align="center"] .text-preview { text-align: center; }
 @media (max-width: 640px) { .fmt-bar button { min-width: 38px; min-height: 36px; } }
+
+/* sections, solutions, answer lines */
+.solution, .lines-wrap { display: block; margin: 8px 0; color: var(--muted); }
+.solution-src { width: 100%; box-sizing: border-box; background: var(--field); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: inherit; }
+.lines-count { width: 5em; }
+.solution-print, .answer-lines { display: none; }
+.subtotal { text-align: right; font-weight: 600; }
+.block[data-type="section"] .marks-wrap { display: none; }
+.block { counter-reset: subpart; }
+.part-text[data-style="sub"] { counter-increment: subpart; }
+.part-text[data-style="sub"] .part-tag::after { content: " (" counter(subpart, lower-alpha) ")"; }

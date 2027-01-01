@@ -21,7 +21,14 @@ const PLOT_TEMPLATES = [
   ['Polygon', 'poly (0, 0) (4, 0) (0, 3) | labels'],
   ['Circle', 'circle (0, 0) 3'],
   ['Shade area', 'shade x^2 / 4, 0, 3'],
-  ['Text', 'text (1, 1) label']
+  ['Text', 'text (1, 1) label'],
+  ['Parametric', '(3cos(t), 2sin(t))', true],
+  ['Polar', 'r = 2cos(theta)', true],
+  ['Between', 'shade between x, x^2, 0, 1', true],
+  ['Inequality', 'y > x + 1', true],
+  ['Tangent', 'tangent x^2/4, 2', true],
+  ['Intercepts', 'intercepts x^2 - 4 | labels', true],
+  ['Axis label', 'xlabel Time (s)', true]
 ];
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -40,7 +47,7 @@ const PLOT_CONSTS = { pi: Math.PI, e: Math.E };
 
 function normalizeExpr(s) {
   return s.replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-')
-          .replace(/π/g, 'pi').replace(/\*\*/g, '^');
+          .replace(/π/g, 'pi').replace(/θ/g, 'theta').replace(/\*\*/g, '^');
 }
 
 function tokenizeExpr(src) {
@@ -61,7 +68,7 @@ function tokenizeExpr(src) {
 }
 
 // Returns a function f(x) -> number
-function compileExpr(src) {
+function compileExpr(src, vars = ['x']) {
   const tokens = tokenizeExpr(src);
   if (!tokens.length) throw new Error('Empty expression');
   let pos = 0;
@@ -132,7 +139,7 @@ function compileExpr(src) {
         const fn = PLOT_FUNCS[name];
         return (x) => fn(arg(x));
       }
-      if (name === 'x') return (x) => x;
+      if (vars.includes(name)) return (x) => x;
       if (has(PLOT_CONSTS, name)) { const v = PLOT_CONSTS[name]; return () => v; }
       throw new Error(`Unknown name "${t.v}"`);
     }
@@ -199,17 +206,25 @@ const PLOT_KW = {
   line: 'line', segment: 'line', seg: 'line',
   poly: 'poly', polygon: 'poly', triangle: 'poly', tri: 'poly',
   circle: 'circle', text: 'text', label: 'text',
-  shade: 'shade', area: 'shade'
+  shade: 'shade', area: 'shade',
+  tangent: 'tangent', intercepts: 'intercepts'
 };
 
 function parseShape(kw, body, base) {
   if (kw === 'shade') {
-    const parts = splitTop(body);
-    if (parts.length !== 3) throw new Error('Use: shade f(x), from, to');
-    let a = evalConst(parts[1]), b = evalConst(parts[2]);
-    if (a > b) [a, b] = [b, a];
-    return { ...base, kind: 'shade', f: compileExpr(parts[0]), a, b };
+    const between = /^between\b/i.test(body);
+    const parts = splitTop(body.replace(/^between\b/i, ''));
+    if (parts.length !== (between ? 4 : 3)) throw new Error(between ? 'Use: shade between f(x), g(x), from, to' : 'Use: shade f(x), from, to');
+    const [from, to] = parts.slice(-2).map(evalConst);
+    return { ...base, kind: 'shade', f: compileExpr(parts[0]), g: between ? compileExpr(parts[1]) : () => 0,
+      a: Math.min(from, to), b: Math.max(from, to) };
   }
+  if (kw === 'tangent') {
+    const parts = splitTop(body);
+    if (parts.length !== 2) throw new Error('Use: tangent f(x), at');
+    return { ...base, kind: 'tangent', f: compileExpr(parts[0].replace(/^y\s*=\s*/i, '')), at: evalConst(parts[1]) };
+  }
+  if (kw === 'intercepts') return { ...base, kind: 'intercepts', f: compileExpr(body.replace(/^y\s*=\s*/i, '')) };
 
   const { groups, rest } = extractGroups(body, kw === 'point' || kw === 'text' ? 1 : Infinity);
   const pts = groups.map(toPoint);
@@ -245,12 +260,14 @@ function parseShape(kw, body, base) {
 }
 
 function parsePlotSource(src) {
-  const items = [], errors = [];
+  const items = [], errors = [], axis = {};
   let colorIdx = 0;
 
   String(src || '').split(/\r?\n/).forEach((raw, n) => {
     let s = raw.trim();
     if (!s || s[0] === '#' || s.startsWith('//')) return;
+    const name = /^([xy])label\s+(.+)$/i.exec(s);
+    if (name) { axis[name[1].toLowerCase()] = name[2]; return; }
     try {
       const opts = { color: null, dashed: false, labels: false };
       const bar = s.lastIndexOf('|');
@@ -274,7 +291,27 @@ function parsePlotSource(src) {
       const m = /^([A-Za-z]+)(?=$|[\s(])/.exec(s);
       const kw = m && has(PLOT_KW, m[1].toLowerCase()) ? PLOT_KW[m[1].toLowerCase()] : null;
 
-      if (kw) {
+      const ineq = /^y\s*(<=|>=|<|>|≤|≥)/i.exec(s);
+      if (ineq) {
+        items.push({ ...base, kind: 'ineq', f: compileExpr(s.slice(ineq[0].length)),
+          above: />|≥/.test(ineq[1]), dashed: base.dashed || ineq[1] === '<' || ineq[1] === '>' });
+      } else if (s[0] === '(' || /^r\s*=/i.test(s)) {
+        const polar = s[0] !== '(';
+        const parts = splitTop(polar ? s.replace(/^r\s*=/i, '') : s);
+        if (parts.length !== 1 && parts.length !== 3) throw new Error('Add both ends of the range, or neither');
+        const [t0, t1] = parts.length === 3 ? parts.slice(1).map(evalConst) : [0, 2 * Math.PI];
+        let at;
+        if (polar) {
+          const f = compileExpr(parts[0], ['theta', 't']);
+          at = (t) => { const rad = f(t); return [rad * Math.cos(t), rad * Math.sin(t)]; };
+        } else {
+          const { groups, rest } = extractGroups(parts[0]);
+          if (groups.length !== 1 || rest) throw new Error('Use: (x(t), y(t)), from, to');
+          const [fx, fy] = groups[0].map((g) => compileExpr(g, ['t']));
+          at = (t) => [fx(t), fy(t)];
+        }
+        items.push({ ...base, kind: 'param', at, t0, t1 });
+      } else if (kw) {
         items.push(parseShape(kw, s.slice(m[1].length).trim(), base));
       } else if (/^x\s*=(?!=)/i.test(s)) {
         items.push({ ...base, kind: 'vline', x: evalConst(s.replace(/^x\s*=/i, '')) });
@@ -286,7 +323,7 @@ function parsePlotSource(src) {
       errors.push(`Line ${n + 1}: ${err.message}`);
     }
   });
-  return { items, errors };
+  return { items, errors, axis };
 }
 
 // ---------- Rendering ----------
@@ -326,7 +363,7 @@ function renderPlot(cfg) {
   const r = (n) => Math.round(n * 100) / 100;
   const ySpan = ymax - ymin;
 
-  const { items, errors } = parsePlotSource(cfg.src);
+  const { items, errors, axis } = parsePlotSource(cfg.src);
   const size = Math.min(900, Math.max(200, parseInt(cfg.size, 10) || 480));
   const cid = 'plotclip' + (++plotUid);
 
@@ -355,12 +392,12 @@ function renderPlot(cfg) {
   if (xAxisVisible) {
     axes += `<line x1="0" y1="${r(axY)}" x2="${W}" y2="${r(axY)}" stroke="#111" stroke-width="1.4"/>`;
     axes += `<polygon points="${W},${r(axY)} ${W - 8},${r(axY - 3.5)} ${W - 8},${r(axY + 3.5)}" fill="#111"/>`;
-    ticks += label(W - 6, axY - 8, 'x', 'end', 12).replace('<text', '<text font-style="italic"');
+    ticks += label(W - 6, axY - 8, axis.x || 'x', 'end', 12).replace('<text', '<text font-style="italic"');
   }
   if (yAxisVisible) {
     axes += `<line x1="${r(axX)}" y1="0" x2="${r(axX)}" y2="${H}" stroke="#111" stroke-width="1.4"/>`;
     axes += `<polygon points="${r(axX)},0 ${r(axX - 3.5)},8 ${r(axX + 3.5)},8" fill="#111"/>`;
-    ticks += label(axX + 8, 12, 'y', 'start', 12).replace('<text', '<text font-style="italic"');
+    ticks += label(axX + 8, 12, axis.y || 'y', 'start', 12).replace('<text', '<text font-style="italic"');
   }
 
   const xLabelY = axY <= H - 16 ? axY + 13 : axY - 6;
@@ -378,6 +415,9 @@ function renderPlot(cfg) {
     ticks += label(yLabelRight ? axX - 6 : axX + 6, py + 4, parseFloat(v.toFixed(decY)), yLabelRight ? 'end' : 'start', 11);
   }
   if (xAxisVisible && yAxisVisible) ticks += label(axX - 5, axY + 13, '0', 'end', 11);
+
+  if (!xAxisVisible && axis.x) ticks += label(W - 6, H - 8, axis.x, 'end');
+  if (!yAxisVisible && axis.y) ticks += label(8, 14, axis.y);
 
   // ----- helpers for curves -----
   const dashAttr = (it) => (it.dashed ? ' stroke-dasharray="6 4"' : '');
@@ -411,6 +451,48 @@ function renderPlot(cfg) {
     return `<line x1="${r(ax)}" y1="${r(ay)}" x2="${r(lx)}" y2="${r(ly)}" stroke="${color}" stroke-width="2"${dashed ? ' stroke-dasharray="6 4"' : ''}/>` +
            `<polygon points="${r(bx)},${r(by)} ${r(hx1)},${r(hy1)} ${r(hx2)},${r(hy2)}" fill="${color}"/>`;
   }
+
+  // area between two curves, in separate pieces where either one is undefined or jumps
+  function area(f, g, a, b, color) {
+    let out = '', top = [], low = [], prev = null;
+    const flush = () => {
+      if (top.length > 1) out += `<polygon points="${top.concat(low.reverse()).join(' ')}" fill="${color}" fill-opacity="0.22"/>`;
+      top = []; low = [];
+    };
+    for (let i = 0; i <= 480; i++) {
+      const x = a + (b - a) * i / 480, y = f(x), z = g(x);
+      if (!Number.isFinite(y) || Number.isNaN(z)) { flush(); prev = null; continue; }
+      if (prev !== null && Math.sign(y) !== Math.sign(prev) && Math.abs(y - prev) > ySpan) flush();
+      top.push(`${r(X(x))},${r(Y(clampY(y)))}`);
+      low.push(`${r(X(x))},${r(Y(clampY(z)))}`);
+      prev = y;
+    }
+    flush();
+    return out;
+  }
+
+  function roots(f) {
+    const found = [], h = (xmax - xmin) / 600;
+    const add = (x) => { if (Math.abs(f(x)) < 1e-6 && !found.some((v) => Math.abs(v - x) < h)) found.push(x); };
+    for (let i = 0; i < 600 && found.length < 20; i++) {
+      let a = xmin + i * h, b = a + h;
+      if (f(a) * f(b) < 0) {
+        for (let k = 0; k < 50; k++) { const m = (a + b) / 2; if (f(a) * f(m) <= 0) b = m; else a = m; }
+        add(a);
+      } else if (Math.abs(f(a)) <= Math.abs(f(a - h)) && Math.abs(f(a)) <= Math.abs(f(b))) {   // touches the axis
+        let l = a - h, u = b;
+        for (let k = 0; k < 60; k++) {
+          const m = l + (u - l) / 3, n = u - (u - l) / 3;
+          if (Math.abs(f(m)) < Math.abs(f(n))) u = n; else l = m;
+        }
+        add(l);
+      }
+    }
+    return found;
+  }
+
+  const dot = (x, y, it) => `<circle cx="${r(X(x))}" cy="${r(Y(y))}" r="3.5" fill="${it.color}"/>` +
+    (it.labels ? label(X(x) + 6, Y(y) - 6, `(${+x.toFixed(2)}, ${+y.toFixed(2)})`) : '');
 
   // ----- items -----
   let body = '';
@@ -465,19 +547,36 @@ function renderPlot(cfg) {
       case 'text':
         body += label(X(it.p[0]), Y(it.p[1]), it.label, 'start', 13);
         break;
-      case 'shade': {
-        const N = 160;
-        let pts = `${r(X(it.a))},${r(Y(0))} `;
-        for (let i = 0; i <= N; i++) {
-          const x = it.a + (it.b - it.a) * i / N;
-          let y; try { y = it.f(x); } catch (e) { y = 0; }
-          if (!Number.isFinite(y)) y = 0;
-          pts += `${r(X(x))},${r(Y(clampY(y)))} `;
-        }
-        pts += `${r(X(it.b))},${r(Y(0))}`;
-        body += `<polygon points="${pts}" fill="${c}" fill-opacity="0.25" stroke="none"/>`;
+      case 'shade':
+        body += area(it.f, it.g, it.a, it.b, c);
+        break;
+      case 'ineq': {
+        const edge = it.above ? ymax : ymin;
+        body += area(it.f, () => edge, xmin, xmax, c) +
+          `<path d="${fnPath(it.f)}" fill="none" stroke="${c}" stroke-width="2"${dashAttr(it)}/>`;
         break;
       }
+      case 'param': {
+        let d = '', pen = false;
+        for (let i = 0; i <= 1000; i++) {
+          const [x, y] = it.at(it.t0 + (it.t1 - it.t0) * i / 1000);
+          if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 1e7 || Math.abs(y) > 1e7) { pen = false; continue; }
+          d += (pen ? 'L' : 'M') + r(X(x)) + ' ' + r(Y(y));
+          pen = true;
+        }
+        body += `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"${dashAttr(it)}/>`;
+        break;
+      }
+      case 'tangent': {
+        const y = it.f(it.at), m = (it.f(it.at + 1e-5) - it.f(it.at - 1e-5)) / 2e-5;
+        if (!Number.isFinite(y) || !Number.isFinite(m)) break;
+        body += `<path d="${fnPath((x) => y + m * (x - it.at))}" fill="none" stroke="${c}" stroke-width="2"${dashAttr(it)}/>` + dot(it.at, y, it);
+        break;
+      }
+      case 'intercepts':
+        roots(it.f).forEach((x) => { body += dot(x, 0, it); });
+        if (Number.isFinite(it.f(0))) body += dot(0, it.f(0), it);
+        break;
     }
   });
 
